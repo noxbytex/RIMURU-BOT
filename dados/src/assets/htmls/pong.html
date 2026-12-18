@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pong</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+canvas{background:#0b0b12;border:3px solid #4a3b32;border-radius:8px;display:block;width:100%;max-width:320px;touch-action:none}
+#ctl{display:flex;gap:10px;margin-top:10px;width:100%;max-width:320px}
+#ctl button{max-width:none;padding:16px 0;font-size:1.1rem;touch-action:none}
+
+</style>
+</head>
+<body>
+<h1>Pong</h1>
+<div class="linha"><label for="dificuldade">Dificuldade:</label><select id="dificuldade"><option value="facil">Fácil</option><option value="medio" selected>Médio</option><option value="dificil">Difícil</option></select><button id="btn-reiniciar" style="flex:0 0 auto">Reiniciar</button></div>
+<div id="status"></div>
+<canvas id="c" width="320" height="480"></canvas>
+<div id="ctl"><button id="b-esq">&#9664;</button><button id="b-dir">&#9654;</button></div>
+<div class="info">Arraste na tela ou use as setas para mover a raquete de baixo. Vence quem chegar a 7 pontos.</div>
+<script>
+
+const W=320,H=480,RW=64,RH=10,R=6,META=7;
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+let jx,bx,bol,pj,pb,estado,dif='medio',tecla=0,saque,flash=0,ultimo=0,tmSaque=0;
+const DIF={facil:{vel:2.6,erro:38,reacao:0.55},medio:{vel:3.6,erro:20,reacao:0.8},dificil:{vel:5,erro:6,reacao:1}};
+function novo(){pj=0;pb=0;jx=W/2;bx=W/2;estado='espera';saque=1;bol=null;ultimo=performance.now();status()}
+function sacar(){
+  const ang=(Math.random()*0.8-0.4);const v=3.6;
+  bol={x:W/2,y:H/2,vx:Math.sin(ang)*v,vy:(saque>0?1:-1)*Math.cos(ang)*v,v:v};estado='jogo';
+}
+function status(){
+  const s=document.getElementById('status');
+  if(estado==='fim') s.textContent=(pj>pb?'Você venceu! ':'O robô venceu. ')+pj+' x '+pb+' - toque na tela para jogar de novo';
+  else if(estado==='espera') s.textContent='Você '+pj+' x '+pb+' Robô - toque na tela para sacar';
+  else s.textContent='Você '+pj+' x '+pb+' Robô';
+}
+function passo(dt){
+  const d=DIF[dif];
+  jx=Math.max(RW/2,Math.min(W-RW/2,jx+tecla*6*dt));
+  if(estado!=='jogo'){return}
+  // robô
+  let alvo=bol.vy<0?bol.x:W/2; if(bol.vy<0) alvo+=Math.sin(bol.y/23)*d.erro;
+  const dx=alvo-bx;const vmax=d.vel*dt;
+  bx+=Math.max(-vmax,Math.min(vmax,dx))*(bol.vy<0?1:0.5);
+  bx=Math.max(RW/2,Math.min(W-RW/2,bx));
+  bol.x+=bol.vx*dt;bol.y+=bol.vy*dt;
+  if(bol.x<R){bol.x=R;bol.vx=Math.abs(bol.vx)}else if(bol.x>W-R){bol.x=W-R;bol.vx=-Math.abs(bol.vx)}
+  // raquete do jogador (embaixo)
+  const yj=H-30;
+  if(bol.vy>0&&bol.y+R>=yj&&bol.y-R<=yj+RH&&Math.abs(bol.x-jx)<=RW/2+R){
+    const off=(bol.x-jx)/(RW/2);bol.v=Math.min(9,bol.v+0.25);const ang=off*1.0;
+    bol.vx=Math.sin(ang)*bol.v;bol.vy=-Math.cos(ang)*bol.v;bol.y=yj-R;flash=6;
+  }
+  const yb=30;
+  if(bol.vy<0&&bol.y-R<=yb+RH&&bol.y+R>=yb&&Math.abs(bol.x-bx)<=RW/2+R){
+    const off=(bol.x-bx)/(RW/2);bol.v=Math.min(9,bol.v+0.25);const ang=off*1.0;
+    bol.vx=Math.sin(ang)*bol.v;bol.vy=Math.cos(ang)*bol.v;bol.y=yb+RH+R;flash=6;
+  }
+  if(bol.y<-R){pj++;ponto(1)}else if(bol.y>H+R){pb++;ponto(-1)}
+}
+function ponto(q){
+  bol=null;
+  if(pj>=META||pb>=META){estado='fim'}else{estado='espera';saque=-q}
+  status();
+}
+function desenhar(){
+  cx.clearRect(0,0,W,H);
+  cx.strokeStyle='#ffffff30';cx.setLineDash([8,8]);cx.beginPath();cx.moveTo(0,H/2);cx.lineTo(W,H/2);cx.stroke();cx.setLineDash([]);
+  cx.fillStyle='#ffffff18';cx.font='bold 70px Arial';cx.textAlign='center';cx.fillText(pb,W/2,H/2-40);cx.fillText(pj,W/2,H/2+95);
+  cx.fillStyle=flash>0?'#fff':'#ffb340';cx.fillRect(jx-RW/2,H-30,RW,RH);
+  cx.fillStyle='#7cc4ff';cx.fillRect(bx-RW/2,30,RW,RH);
+  if(bol){cx.fillStyle='#fff';cx.beginPath();cx.arc(bol.x,bol.y,R,0,7);cx.fill()}
+  if(flash>0) flash--;
+}
+function laco(t){const dt=Math.min(2.5,(t-ultimo)/16.67);ultimo=t;passo(dt);desenhar();requestAnimationFrame(laco)}
+function toque(){if(estado==='espera')sacar();else if(estado==='fim'){novo();}}
+function posX(e){const r=cv.getBoundingClientRect();return (e.clientX-r.left)/r.width*W}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();jx=Math.max(RW/2,Math.min(W-RW/2,posX(e)));toque();status()});
+cv.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch') jx=Math.max(RW/2,Math.min(W-RW/2,posX(e)))});
+function seg(id,v){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();tecla=v;toque();status()});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{tecla=0}))}
+seg('b-esq',-1);seg('b-dir',1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tecla=-1;else if(e.key==='ArrowRight')tecla=1;else if(e.key===' ')toque()});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')tecla=0});
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('dificuldade').onchange=e=>{dif=e.target.value};
+novo();requestAnimationFrame(laco);
+
+</script>
+</body>
+</html>

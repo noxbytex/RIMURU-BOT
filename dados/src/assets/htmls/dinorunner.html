@@ -1,0 +1,635 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Chrome Dino Runner</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #1e1e24;
+    color: white;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 15px;
+    touch-action: manipulation;
+}
+
+h1 {
+    font-size: 1.5rem;
+    margin-bottom: 12px;
+}
+
+.controles {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    max-width: 700px;
+    margin-bottom: 12px;
+}
+
+button {
+    flex: 1;
+    max-width: 180px;
+    padding: 10px;
+    border: none;
+    border-radius: 5px;
+    background: #4a3b32;
+    color: white;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+button:active {
+    background: #28a745;
+}
+
+#game {
+    width: 100%;
+    max-width: 700px;
+    background: #fff;
+    border: 4px solid #4a3b32;
+    overflow: hidden;
+    position: relative;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+}
+
+.info {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 700px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+#dica {
+    margin-top: 14px;
+    color: #aaa;
+    text-align: center;
+    font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Chrome Dino Runner</h1>
+
+<div class="controles">
+    <button onclick="startGame()">Jogar / Reiniciar</button>
+    <button onclick="togglePause()">Pausar</button>
+</div>
+
+<div class="info">
+    <span>PONTOS: <span id="score">00000</span></span>
+    <span>RECORDE: <span id="best">00000</span></span>
+</div>
+
+<div id="game">
+    <canvas id="canvas" width="700" height="220"></canvas>
+</div>
+
+<div id="dica">
+    Espaço / ↑ = Pular | ↓ = Agachar<br>
+    No celular, toque para pular.
+</div>
+
+<script>
+const _ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const scoreElement = document.getElementById("score");
+const bestElement = document.getElementById("best");
+
+const W = 700;
+const H = 220;
+const GROUND = 175;
+
+let running = false;
+let paused = false;
+let gameOver = false;
+
+let score = 0;
+let best = Number(_ls.get("chromeDinoBest")) || 0;
+
+let speed = 6;
+let frame = 0;
+let groundOffset = 0;
+let night = false;
+let nightTimer = 0;
+
+let obstacles = [];
+let clouds = [];
+let particles = [];
+
+let spawnTimer = 0;
+let nextSpawn = 100;
+
+bestElement.textContent = formatScore(best);
+
+// DINOSSAURO PIXELADO
+const dino = {
+    x: 65,
+    y: GROUND - 48,
+    width: 44,
+    height: 48,
+    velocity: 0,
+    jumping: false,
+    ducking: false,
+    animation: 0
+};
+
+// Desenha uma forma pixelada
+function pixel(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), w, h);
+}
+
+function drawDino() {
+    const x = dino.x;
+    const y = dino.y;
+    const color = night ? "#f7f7f7" : "#535353";
+
+    if (dino.ducking && !dino.jumping) {
+        // Dino agachado
+        pixel(x + 3, y + 16, 35, 18, color);
+        pixel(x + 30, y + 9, 19, 16, color);
+        pixel(x + 42, y + 14, 5, 5, "#fff");
+        pixel(x + 35, y + 13, 3, 3, color);
+        pixel(x, y + 21, 8, 5, color);
+
+        const leg = Math.floor(frame / 5) % 2;
+        pixel(x + 12, y + 32, 7, 10, color);
+        pixel(x + 29, y + (leg ? 32 : 35), 7, 8, color);
+    } else {
+        // Corpo
+        pixel(x + 12, y + 13, 24, 27, color);
+
+        // Cabeça
+        pixel(x + 25, y + 1, 19, 20, color);
+        pixel(x + 38, y + 14, 8, 6, color);
+
+        // Olho
+        pixel(x + 38, y + 5, 4, 4, night ? "#333" : "#fff");
+
+        // Boca
+        pixel(x + 34, y + 17, 10, 2, night ? "#333" : "#fff");
+
+        // Cauda
+        pixel(x + 2, y + 26, 12, 7, color);
+        pixel(x, y + 30, 7, 5, color);
+
+        // Braços
+        pixel(x + 25, y + 23, 9, 5, color);
+
+        // Pernas animadas
+        if (!dino.jumping) {
+            const leg = Math.floor(frame / 5) % 2;
+
+            if (leg === 0) {
+                pixel(x + 13, y + 39, 7, 9, color);
+                pixel(x + 27, y + 39, 7, 5, color);
+                pixel(x + 24, y + 44, 10, 4, color);
+            } else {
+                pixel(x + 13, y + 39, 7, 5, color);
+                pixel(x + 10, y + 44, 10, 4, color);
+                pixel(x + 28, y + 39, 7, 9, color);
+            }
+        } else {
+            pixel(x + 13, y + 39, 7, 9, color);
+            pixel(x + 27, y + 39, 7, 9, color);
+        }
+    }
+}
+
+// CACTOS
+function drawCactus(obs) {
+    const x = obs.x;
+    const y = GROUND - obs.height;
+    const color = night ? "#f7f7f7" : "#535353";
+
+    if (obs.type === 0) {
+        // Cacto pequeno
+        pixel(x + 8, y, 10, obs.height, color);
+        pixel(x, y + 12, 8, 5, color);
+        pixel(x, y + 5, 5, 13, color);
+        pixel(x + 18, y + 18, 8, 5, color);
+        pixel(x + 21, y + 10, 5, 13, color);
+    } else if (obs.type === 1) {
+        // Cacto grande
+        pixel(x + 12, y, 12, obs.height, color);
+        pixel(x, y + 15, 12, 6, color);
+        pixel(x, y + 9, 6, 15, color);
+        pixel(x + 24, y + 20, 10, 6, color);
+        pixel(x + 28, y + 12, 6, 15, color);
+    } else {
+        // Grupo de cactos
+        pixel(x + 5, y + 10, 9, obs.height - 10, color);
+        pixel(x + 20, y, 12, obs.height, color);
+        pixel(x + 32, y + 13, 9, obs.height - 13, color);
+        pixel(x + 1, y + 19, 6, 5, color);
+        pixel(x + 37, y + 21, 6, 5, color);
+    }
+}
+
+// PTERODÁCTILO
+function drawBird(obs) {
+    const x = obs.x;
+    const y = obs.y;
+    const color = night ? "#f7f7f7" : "#535353";
+
+    pixel(x + 8, y + 9, 27, 8, color);
+    pixel(x + 30, y + 5, 13, 8, color);
+    pixel(x + 40, y + 8, 9, 3, color);
+    pixel(x + 15, y + 7, 5, 5, color);
+
+    const wing = Math.floor(frame / 8) % 2;
+
+    if (wing === 0) {
+        pixel(x + 13, y, 17, 9, color);
+        pixel(x + 20, y - 5, 8, 8, color);
+    } else {
+        pixel(x + 13, y + 15, 17, 9, color);
+        pixel(x + 20, y + 21, 8, 7, color);
+    }
+
+    pixel(x + 10, y + 16, 5, 6, color);
+}
+
+// NUVENS
+function drawCloud(cloud) {
+    const color = night ? "#666" : "#d8d8d8";
+
+    pixel(cloud.x, cloud.y + 8, 35, 9, color);
+    pixel(cloud.x + 8, cloud.y + 2, 17, 12, color);
+    pixel(cloud.x + 20, cloud.y + 5, 12, 10, color);
+}
+
+// CENÁRIO
+function drawBackground() {
+    ctx.fillStyle = night ? "#202124" : "#fff";
+    ctx.fillRect(0, 0, W, H);
+
+    if (night) {
+        // Estrelas
+        for (let i = 0; i < 15; i++) {
+            const x = (i * 97 + 40) % W;
+            const y = (i * 31 + 15) % 90;
+            pixel(x, y, 2, 2, "#fff");
+        }
+    }
+
+    clouds.forEach(drawCloud);
+
+    // Chão
+    pixel(0, GROUND, W, 2, night ? "#eee" : "#777");
+
+    // Marcas do chão
+    for (let i = 0; i < 25; i++) {
+        let x = (i * 35 - groundOffset) % W;
+        if (x < 0) x += W;
+
+        pixel(x, GROUND + 7, 7, 2, night ? "#eee" : "#999");
+    }
+}
+
+// UI DE GAME OVER
+function drawGameOver() {
+    ctx.fillStyle = night ? "#fff" : "#535353";
+    ctx.font = "bold 22px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("GAME OVER", W / 2, 90);
+
+    ctx.font = "13px monospace";
+    ctx.fillText("TOQUE PARA REINICIAR", W / 2, 115);
+
+    // Ícone de reiniciar
+    ctx.font = "28px Arial";
+    ctx.fillText("↻", W / 2, 150);
+}
+
+// Colisão
+function collision(a, b) {
+    const margin = 7;
+
+    return (
+        a.x + margin < b.x + b.width &&
+        a.x + a.width - margin > b.x &&
+        a.y + margin < b.y + b.height &&
+        a.y + a.height - margin > b.y
+    );
+}
+
+function spawnObstacle() {
+    const birdAllowed = score > 400;
+
+    if (birdAllowed && Math.random() < 0.25) {
+        obstacles.push({
+            type: "bird",
+            x: W + 20,
+            y: [105, 130, 150][Math.floor(Math.random() * 3)],
+            width: 45,
+            height: 25
+        });
+    } else {
+        const type = Math.floor(Math.random() * 3);
+        const heights = [30, 48, 38];
+
+        obstacles.push({
+            type,
+            x: W + 20,
+            y: GROUND - heights[type],
+            width: type === 2 ? 43 : 34,
+            height: heights[type]
+        });
+    }
+}
+
+function jump() {
+    if (!running) {
+        if (gameOver) {
+            startGame();
+        } else {
+            startGame();
+        }
+        return;
+    }
+
+    if (paused || dino.jumping) return;
+
+    dino.velocity = -13;
+    dino.jumping = true;
+    dino.ducking = false;
+}
+
+function update() {
+    if (!running || paused) return;
+
+    frame++;
+
+    // Física
+    if (dino.jumping) {
+        dino.y += dino.velocity;
+        dino.velocity += 0.65;
+
+        if (dino.y >= GROUND - dino.height) {
+            dino.y = GROUND - dino.height;
+            dino.velocity = 0;
+            dino.jumping = false;
+        }
+    }
+
+    // Velocidade
+    speed = Math.min(6 + score / 250, 15);
+
+    // Pontuação
+    if (frame % 3 === 0) {
+        score++;
+    }
+
+    scoreElement.textContent = formatScore(score);
+
+    if (score > best) {
+        best = score;
+        bestElement.textContent = formatScore(best);
+        _ls.set("chromeDinoBest", best);
+    }
+
+    // Dia e noite
+    nightTimer++;
+
+    if (nightTimer > 1500) {
+        night = !night;
+        nightTimer = 0;
+    }
+
+    // Chão
+    groundOffset += speed;
+
+    // Nuvens
+    clouds.forEach(cloud => {
+        cloud.x -= speed * 0.3;
+
+        if (cloud.x < -50) {
+            cloud.x = W + Math.random() * 100;
+            cloud.y = 25 + Math.random() * 65;
+        }
+    });
+
+    // Obstáculos
+    spawnTimer++;
+
+    if (spawnTimer > nextSpawn) {
+        spawnObstacle();
+        spawnTimer = 0;
+        nextSpawn = 65 + Math.random() * 65;
+    }
+
+    obstacles.forEach(obs => {
+        obs.x -= speed;
+
+        if (obs.type === "bird") {
+            drawBird(obs);
+        } else {
+            drawCactus(obs);
+        }
+
+        const hitbox = {
+            x: obs.x + 5,
+            y: obs.y + 5,
+            width: obs.width - 10,
+            height: obs.height - 7
+        };
+
+        const dinoHitbox = {
+            x: dino.x + 5,
+            y: dino.y + 5,
+            width: dino.width - 10,
+            height: dino.height - 10
+        };
+
+        if (collision(dinoHitbox, hitbox)) {
+            endGame();
+        }
+    });
+
+    obstacles = obstacles.filter(obs => obs.x > -70);
+}
+
+function render() {
+    ctx.clearRect(0, 0, W, H);
+
+    drawBackground();
+
+    obstacles.forEach(obs => {
+        if (obs.type === "bird") {
+            drawBird(obs);
+        } else {
+            drawCactus(obs);
+        }
+    });
+
+    drawDino();
+
+    if (gameOver) {
+        drawGameOver();
+    }
+
+    if (paused) {
+        ctx.fillStyle = night ? "#fff" : "#535353";
+        ctx.font = "bold 22px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("PAUSADO", W / 2, 105);
+    }
+}
+
+function loop() {
+    if (!running || paused) return;
+
+    update();
+    render();
+
+    if (running && !paused) {
+        requestAnimationFrame(loop);
+    }
+}
+
+function startGame() {
+    score = 0;
+    speed = 6;
+    frame = 0;
+
+    obstacles = [];
+    spawnTimer = 0;
+    nextSpawn = 100;
+
+    dino.y = GROUND - dino.height;
+    dino.velocity = 0;
+    dino.jumping = false;
+    dino.ducking = false;
+
+    groundOffset = 0;
+    night = false;
+    nightTimer = 0;
+
+    gameOver = false;
+    paused = false;
+    running = true;
+
+    scoreElement.textContent = "00000";
+
+    clouds = [
+        { x: 150, y: 40 },
+        { x: 380, y: 75 },
+        { x: 590, y: 35 }
+    ];
+
+    loop();
+}
+
+function endGame() {
+    running = false;
+    gameOver = true;
+    render();
+}
+
+function togglePause() {
+    if (!running && !paused) return;
+
+    paused = !paused;
+
+    if (!paused) {
+        loop();
+    } else {
+        render();
+    }
+}
+
+function formatScore(value) {
+    return String(value).padStart(5, "0");
+}
+
+// CONTROLES
+document.addEventListener("keydown", e => {
+    if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+
+        if (running) jump();
+        else if (gameOver) startGame();
+        else jump();
+    }
+
+    if (e.code === "ArrowDown") {
+        e.preventDefault();
+        if (running && !dino.jumping) {
+            dino.ducking = true;
+            dino.height = 30;
+            dino.y = GROUND - 30;
+        }
+    }
+
+    if (e.code === "Escape") {
+        togglePause();
+    }
+});
+
+document.addEventListener("keyup", e => {
+    if (e.code === "ArrowDown") {
+        dino.ducking = false;
+        dino.height = 48;
+
+        if (!dino.jumping) {
+            dino.y = GROUND - 48;
+        }
+    }
+});
+
+canvas.addEventListener("pointerdown", e => {
+    e.preventDefault();
+
+    if (!running || gameOver) {
+        startGame();
+    } else {
+        jump();
+    }
+});
+
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+// Tela inicial
+clouds = [
+    { x: 150, y: 40 },
+    { x: 380, y: 75 },
+    { x: 590, y: 35 }
+];
+
+render();
+
+ctx.fillStyle = "#535353";
+ctx.font = "14px monospace";
+ctx.textAlign = "center";
+ctx.fillText("PRESSIONE ESPAÇO OU TOQUE PARA JOGAR", W / 2, 110);
+
+</script>
+</body>
+</html>

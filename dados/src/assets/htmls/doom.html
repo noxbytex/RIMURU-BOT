@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<!-- DOOM em HTML para WhatsApp. Jogo criado por Vinícius (M4) - M4 BOT. Mantenha os créditos. -->
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>
+*{box-sizing:border-box;font-family:system-ui,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+body{margin:0;padding:10px;color:#fff;user-select:none;-webkit-user-select:none;
+background:radial-gradient(120% 90% at 50% 0%,#4a0d06 0%,#200604 55%,#0d0202 100%)}
+.cab{text-align:center;font-weight:900;font-size:26px;letter-spacing:3px;color:#ff3b30;
+text-shadow:0 0 14px rgba(255,59,48,.75),0 3px 0 #4d0000}
+.cab span{color:#ffb340;text-shadow:0 0 12px rgba(255,179,64,.7),0 3px 0 #4d2a00}
+.sub{text-align:center;font-size:12px;opacity:.9;margin:2px 0 8px}
+canvas{display:block;width:100%;border-radius:16px;border:3px solid #ff3b30;background:#200;
+touch-action:none;box-shadow:0 0 22px rgba(255,59,48,.45),inset 0 0 40px #000}
+.hud{display:flex;gap:6px;margin:8px 0 2px}
+.pill{flex:1;text-align:center;background:linear-gradient(180deg,#3a0d0d,#240707);
+border:1px solid #7a1d14;border-radius:12px;padding:6px 2px;font-weight:900;font-size:14px}
+.pill small{display:block;font-size:10px;letter-spacing:1px;opacity:.75;font-weight:700}
+.barra{height:7px;border-radius:5px;background:#160404;margin-top:4px;overflow:hidden}
+.barra i{display:block;height:100%;width:100%;border-radius:5px;
+background:linear-gradient(90deg,#ff3b30,#ffb340);transition:width .2s}
+.ctl{display:flex;gap:8px;margin-top:8px}
+.ctl button{flex:1;border:2px solid #7a1d14;border-radius:16px;padding:24px 0;font-size:30px;
+font-weight:900;background:linear-gradient(180deg,#4a1410,#2c0808);color:#ffb340;cursor:pointer;
+box-shadow:0 5px 0 #000;touch-action:none}
+.ctl button.on,.ctl button:active{transform:translateY(4px);box-shadow:0 1px 0 #000;
+background:linear-gradient(180deg,#8a2013,#4a0d06);color:#fff}
+.atirar{display:block;width:100%;border:2px solid #ffb340;border-radius:18px;padding:26px 0;
+font-size:28px;font-weight:900;letter-spacing:2px;margin-top:10px;touch-action:none;
+background:linear-gradient(180deg,#ff6a3d,#b71c1c 60%,#7a0d0d);color:#fff;cursor:pointer;
+box-shadow:0 6px 0 #4d0000,0 0 18px rgba(255,82,82,.55);text-shadow:0 2px 0 rgba(0,0,0,.45)}
+.atirar.on,.atirar:active{transform:translateY(4px);box-shadow:0 2px 0 #4d0000;
+background:linear-gradient(180deg,#ffb340,#ff5252)}
+.dica{text-align:center;font-size:11px;opacity:.75;margin-top:8px}
+</style></head><body>
+<div class="cab">🔥 DOOM <span>{{BOT}}</span> 🔥</div>
+<div class="sub">Sim, ele roda até aqui 🤣 Segure os botões pra andar e girar, arraste na tela pra virar a mira!</div>
+<canvas id="tela" width="640" height="380"></canvas>
+<div class="hud">
+<div class="pill"><small>❤️ VIDA</small><span id="vida">100</span><div class="barra"><i id="vidaBarra"></i></div></div>
+<div class="pill"><small>🔫 MUNIÇÃO</small><span id="mun">50</span></div>
+<div class="pill"><small>👹 ABATES</small><span id="abates">0</span></div>
+<div class="pill"><small>🌊 ONDA</small><span id="onda">1</span></div>
+</div>
+<div class="ctl"><button id="esq">◀️</button><button id="frente">⬆️</button>
+<button id="tras">⬇️</button><button id="dir">▶️</button></div>
+<button class="atirar" id="tiro">🔥 ATIRAR 🔥</button>
+<div class="dica" style="opacity:.5;margin-top:4px">Jogo criado por Vinícius (M4) • M4 BOT</div>
+<div class="dica">Segurar ATIRAR atira sem parar • arrastar na tela vira a mira • toque rápido na tela atira</div>
+<script>
+var MAPA=["1111111111111111","1000002000000001","1011102011101101",
+"1000100000100001","1000101110101111","1000001000001001","1110101011101001",
+"1000101000001001","1000001011101111","1011101000000001","1000000011101101",
+"1001110000100001","1000010110101111","1010000000000001","1000111011101001",
+"1111111111111111"];
+var MW=16,MH=16;
+var cv=document.getElementById("tela"),cx=cv.getContext("2d");
+var W=640,H=380;
+var jogando=false,fim=false,quadro=0;
+var px=1.5,py=1.5,pa=0.6,vida=100,mun=50,abates=0,onda=1;
+var teclas={},flash=0,danoFlash=0,ultimoTiro=0,recorde=0;
+var demonios=[],itens=[],particulas=[],avisos=[];
+var marcaHit=0,marcaKill=0,bannerOnda=0,naMira=false;
+function parede(x,y){var mx=Math.floor(x),my=Math.floor(y);
+if(mx<0||my<0||mx>=MW||my>=MH)return 1;return +MAPA[my][mx]}
+function livre(x,y){var r=0.22;
+return !parede(x-r,y-r)&&!parede(x+r,y-r)&&!parede(x-r,y+r)&&!parede(x+r,y+r)}
+function lugarLivre(){for(var t=0;t<200;t++){var x=1+Math.random()*14,y=1+Math.random()*14;
+if(livre(x,y)&&Math.hypot(x-px,y-py)>4)return{x:x,y:y}}return{x:14.5,y:14.5}}
+function novaOnda(){var n=2+onda;demonios=[];
+for(var i=0;i<n;i++){var l=lugarLivre();
+demonios.push({x:l.x,y:l.y,hp:2+Math.floor(onda/2),max:2+Math.floor(onda/2),
+vel:0.5+Math.random()*0.3+onda*0.03,ataque:0,hit:0,morto:0,fase:Math.random()*7})}
+itens=[];for(var j=0;j<3;j++){var l2=lugarLivre();
+itens.push({x:l2.x,y:l2.y,tipo:j===0?"vida":"mun"})}
+bannerOnda=110}
+function aviso(txt,cor){avisos.push({txt:txt,cor:cor||"#ffb340",t:0})}
+function reiniciar(){px=1.5;py=1.5;pa=0.6;vida=100;mun=50;abates=0;onda=1;
+jogando=true;fim=false;particulas=[];avisos=[];novaOnda()}
+// raio DDA: distância corrigida, tipo, lado e posição na parede (textura)
+function raio(ang){var dx=Math.cos(ang),dy=Math.sin(ang);
+var mx=Math.floor(px),my=Math.floor(py);
+var ddx=Math.abs(1/(dx||1e-9)),ddy=Math.abs(1/(dy||1e-9));
+var sx=dx<0?-1:1,sy=dy<0?-1:1;
+var sdx=dx<0?(px-mx)*ddx:(mx+1-px)*ddx;
+var sdy=dy<0?(py-my)*ddy:(my+1-py)*ddy;
+var lado=0,tipo=1,dist=0;
+for(var i=0;i<40;i++){if(sdx<sdy){dist=sdx;sdx+=ddx;mx+=sx;lado=0}
+else{dist=sdy;sdy+=ddy;my+=sy;lado=1}
+if(mx<0||my<0||mx>=MW||my>=MH){tipo=1;break}
+tipo=+MAPA[my][mx];if(tipo)break}
+var wx=lado===0?py+dist*dy:px+dist*dx;wx=wx-Math.floor(wx);
+return{dist:dist*Math.cos(ang-pa),tipo:tipo||1,lado:lado,wx:wx}}
+function sangue(x,y,n,cor){for(var i=0;i<n;i++)particulas.push({x:x,y:y,
+vx:(Math.random()-0.5)*5,vy:-Math.random()*4-1,t:0,cor:cor||"#c01818",
+tam:2+Math.random()*4})}
+function alvoNaMira(){var paredeDist=raio(pa).dist,alvo=null;
+demonios.forEach(function(d){if(d.morto)return;
+var dx=d.x-px,dy=d.y-py,dist=Math.hypot(dx,dy);
+var dif=Math.atan2(dy,dx)-pa;
+while(dif>Math.PI)dif-=2*Math.PI;while(dif<-Math.PI)dif+=2*Math.PI;
+// mira bem tolerante: demônio perto da mira conta como acerto
+var tol=0.30+0.5/Math.max(dist,1);
+if(Math.abs(dif)<tol&&dist<paredeDist+0.4){
+if(!alvo||dist<alvo.dist)alvo={d:d,dist:dist,dif:dif}}});
+return alvo}
+function atirar(){if(!jogando){reiniciar();return}
+var agora=Date.now();if(agora-ultimoTiro<240)return;ultimoTiro=agora;
+if(mun<=0){flash=2;aviso("SEM MUNIÇÃO! Pegue a caixa verde 🟩","#ffd54a");return}
+mun--;flash=6;
+var alvo=alvoNaMira();
+if(alvo){alvo.d.hp--;alvo.d.hit=8;marcaHit=10;
+var sx=W/2+Math.tan(alvo.dif)/Math.tan(0.575)*W/2;
+sangue(sx,H/2,alvo.d.hp<=0?26:12);
+if(alvo.d.hp<=0){alvo.d.morto=1;abates++;mun+=6;marcaKill=26;
+aviso("+1 👹 ABATE! +6 de munição","#7CFC00");
+if(demonios.every(function(d){return d.morto})){
+onda++;vida=Math.min(100,vida+25);novaOnda();
+aviso("🌊 ONDA "+onda+"! +25 de vida","#ffb340")}}}
+else sangue(W/2+(Math.random()-0.5)*30,H/2-10,4,"#ffb340")}
+function segurar(id,tecla){var b=document.getElementById(id);
+function liga(e){if(e)e.preventDefault();teclas[tecla]=true;b.classList.add("on");
+if(tecla==="tiro")atirar()}
+function desliga(e){if(e)e.preventDefault();teclas[tecla]=false;b.classList.remove("on")}
+b.addEventListener("touchstart",liga,{passive:false});
+b.addEventListener("touchend",desliga,{passive:false});
+b.addEventListener("touchcancel",desliga,{passive:false});
+b.addEventListener("mousedown",liga);
+b.addEventListener("mouseup",desliga);
+b.addEventListener("mouseleave",desliga)}
+segurar("frente","f");segurar("tras","t");segurar("esq","e");segurar("dir","d");
+segurar("tiro","tiro");
+// arrastar na tela vira a mira; toque rápido atira
+var arrasto=null;
+cv.addEventListener("touchstart",function(e){e.preventDefault();
+var t=e.changedTouches[0];arrasto={x:t.clientX,t:Date.now(),moveu:0}},{passive:false});
+cv.addEventListener("touchmove",function(e){e.preventDefault();if(!arrasto)return;
+var t=e.changedTouches[0],dx=t.clientX-arrasto.x;arrasto.x=t.clientX;
+arrasto.moveu+=Math.abs(dx);pa+=dx*0.008},{passive:false});
+cv.addEventListener("touchend",function(e){e.preventDefault();
+if(arrasto&&arrasto.moveu<12&&Date.now()-arrasto.t<300)atirar();arrasto=null},{passive:false});
+cv.addEventListener("mousedown",function(){if(!jogando)atirar()});
+document.addEventListener("keydown",function(e){
+if(e.code==="ArrowUp"||e.code==="KeyW")teclas.f=true;
+if(e.code==="ArrowDown"||e.code==="KeyS")teclas.t=true;
+if(e.code==="ArrowLeft"||e.code==="KeyA")teclas.e=true;
+if(e.code==="ArrowRight"||e.code==="KeyD")teclas.d=true;
+if(e.code==="Space"){e.preventDefault();teclas.tiro=true;atirar()}});
+document.addEventListener("keyup",function(e){
+if(e.code==="ArrowUp"||e.code==="KeyW")teclas.f=false;
+if(e.code==="ArrowDown"||e.code==="KeyS")teclas.t=false;
+if(e.code==="ArrowLeft"||e.code==="KeyA")teclas.e=false;
+if(e.code==="ArrowRight"||e.code==="KeyD")teclas.d=false;
+if(e.code==="Space")teclas.tiro=false});
+var CORES={1:["#9c3a26","#6e2716"],2:["#7a55a8","#4e3270"],3:["#4a7d5c","#2e5238"]};
+var ESCURO={1:"#3d130a",2:"#241238",3:"#12261a"};
+function desenhaDemonio(sx,base,alt,d){var larg=alt*0.62;
+var bal=Math.sin(quadro*0.18+d.fase)*alt*0.02;
+var topo=base-alt+bal;
+// sombra no chão
+cx.fillStyle="rgba(0,0,0,.45)";cx.beginPath();
+cx.ellipse(sx,base+alt*0.015,larg*0.55,alt*0.045,0,0,7);cx.fill();
+cx.save();cx.translate(sx,topo);
+if(d.morto){cx.globalAlpha=Math.max(0,1-d.morto/40);
+cx.translate(0,alt*0.55);cx.scale(1,0.45)}
+var pele=d.hit>0?"#ff8a75":"#a52a1c",peleClara=d.hit>0?"#ffb09a":"#c03a24";
+// pernas com joelho e pé com garra
+cx.fillStyle="#4a1410";
+cx.fillRect(-larg*0.34,alt*0.62,larg*0.26,alt*0.34);
+cx.fillRect(larg*0.08,alt*0.62,larg*0.26,alt*0.34);
+cx.fillStyle="#2c0a06";
+cx.fillRect(-larg*0.38,alt*0.94,larg*0.34,alt*0.06);
+cx.fillRect(larg*0.04,alt*0.94,larg*0.34,alt*0.06);
+// corpo musculoso com barriga e peito
+var g=cx.createLinearGradient(0,alt*0.2,0,alt*0.78);
+g.addColorStop(0,peleClara);g.addColorStop(0.55,pele);g.addColorStop(1,"#5e1408");
+cx.fillStyle=g;cx.beginPath();
+cx.ellipse(0,alt*0.48,larg*0.46,alt*0.3,0,0,7);cx.fill();
+cx.fillStyle="rgba(0,0,0,.22)";cx.beginPath();
+cx.ellipse(0,alt*0.58,larg*0.3,alt*0.18,0,0,7);cx.fill();
+// núcleo de fogo no peito
+var pulso=0.75+Math.sin(quadro*0.25+d.fase)*0.25;
+cx.save();cx.shadowColor="#ff8a3d";cx.shadowBlur=18*pulso;
+cx.fillStyle="#ffb340";cx.beginPath();
+cx.arc(0,alt*0.42,larg*0.11*pulso,0,7);cx.fill();
+cx.fillStyle="#fff3c4";cx.beginPath();
+cx.arc(0,alt*0.42,larg*0.05*pulso,0,7);cx.fill();cx.restore();
+// espinhos nas costas/ombros
+cx.fillStyle="#e8dcc0";
+for(var s=-1;s<=1;s+=2){for(var e2=0;e2<3;e2++){
+cx.beginPath();
+cx.moveTo(s*larg*(0.3+e2*0.09),alt*(0.26+e2*0.05));
+cx.lineTo(s*larg*(0.46+e2*0.1),alt*(0.13+e2*0.05));
+cx.lineTo(s*larg*(0.38+e2*0.09),alt*(0.3+e2*0.05));
+cx.closePath();cx.fill()}}
+// braços com garras
+cx.strokeStyle=pele;cx.lineWidth=Math.max(3,larg*0.16);cx.lineCap="round";
+var garr=Math.sin(quadro*0.22+d.fase)*alt*0.05;
+cx.beginPath();cx.moveTo(-larg*0.4,alt*0.36);cx.lineTo(-larg*0.62,alt*0.6+garr);cx.stroke();
+cx.beginPath();cx.moveTo(larg*0.4,alt*0.36);cx.lineTo(larg*0.62,alt*0.6-garr);cx.stroke();
+cx.strokeStyle="#e8dcc0";cx.lineWidth=Math.max(2,larg*0.05);
+for(var c=-1;c<=1;c++){cx.beginPath();
+cx.moveTo(-larg*0.62+c*larg*0.07,alt*0.6+garr);
+cx.lineTo(-larg*0.62+c*larg*0.1,alt*0.68+garr);cx.stroke();
+cx.beginPath();cx.moveTo(larg*0.62+c*larg*0.07,alt*0.6-garr);
+cx.lineTo(larg*0.62+c*larg*0.1,alt*0.68-garr);cx.stroke()}
+// cabeça, chifres curvos, olhos brilhando, boca com presas
+cx.fillStyle=peleClara;cx.beginPath();
+cx.ellipse(0,alt*0.16,larg*0.3,alt*0.17,0,0,7);cx.fill();
+cx.fillStyle="#e8dcc0";
+cx.beginPath();cx.moveTo(-larg*0.24,alt*0.07);
+cx.quadraticCurveTo(-larg*0.55,-alt*0.04,-larg*0.5,-alt*0.16);
+cx.quadraticCurveTo(-larg*0.34,-alt*0.03,-larg*0.1,alt*0.02);
+cx.closePath();cx.fill();
+cx.beginPath();cx.moveTo(larg*0.24,alt*0.07);
+cx.quadraticCurveTo(larg*0.55,-alt*0.04,larg*0.5,-alt*0.16);
+cx.quadraticCurveTo(larg*0.34,-alt*0.03,larg*0.1,alt*0.02);
+cx.closePath();cx.fill();
+// sobrancelha brava
+cx.strokeStyle="#3d0a05";cx.lineWidth=Math.max(2,larg*0.05);
+cx.beginPath();cx.moveTo(-larg*0.2,alt*0.09);cx.lineTo(-larg*0.04,alt*0.13);cx.stroke();
+cx.beginPath();cx.moveTo(larg*0.2,alt*0.09);cx.lineTo(larg*0.04,alt*0.13);cx.stroke();
+cx.save();cx.shadowColor="#ffe600";cx.shadowBlur=12;
+cx.fillStyle="#ffe600";
+cx.beginPath();cx.arc(-larg*0.12,alt*0.16,Math.max(2,larg*0.055),0,7);cx.fill();
+cx.beginPath();cx.arc(larg*0.12,alt*0.16,Math.max(2,larg*0.055),0,7);cx.fill();
+cx.restore();
+cx.fillStyle="#1a0202";
+cx.beginPath();cx.arc(-larg*0.12,alt*0.16,Math.max(1,larg*0.025),0,7);cx.fill();
+cx.beginPath();cx.arc(larg*0.12,alt*0.16,Math.max(1,larg*0.025),0,7);cx.fill();
+cx.fillStyle="#2a0505";cx.beginPath();
+cx.ellipse(0,alt*0.27,larg*0.17,alt*0.06,0,0,7);cx.fill();
+cx.fillStyle="#fff";
+for(var dnt=-2;dnt<=2;dnt++)cx.fillRect(dnt*larg*0.06-1,alt*0.225,3,alt*0.05);
+cx.fillRect(-larg*0.15,alt*0.27,3,alt*0.05);
+cx.fillRect(larg*0.12,alt*0.27,3,alt*0.05);
+cx.restore();
+if(!d.morto&&d.hp<d.max){cx.fillStyle="rgba(0,0,0,.6)";
+cx.fillRect(sx-larg*0.4,topo-alt*0.16,larg*0.8,7);
+cx.fillStyle="#ff3b30";cx.fillRect(sx-larg*0.4,topo-alt*0.16,larg*0.8*d.hp/d.max,7)}}
+function passo(){quadro++;
+if(jogando){var vel=0.055,gir=0.055;
+if(teclas.e)pa-=gir;if(teclas.d)pa+=gir;
+var mx=0,my=0;
+if(teclas.f){mx+=Math.cos(pa)*vel;my+=Math.sin(pa)*vel}
+if(teclas.t){mx-=Math.cos(pa)*vel*0.75;my-=Math.sin(pa)*vel*0.75}
+if(livre(px+mx,py))px+=mx;if(livre(px,py+my))py+=my;
+if(teclas.tiro)atirar();
+naMira=!!alvoNaMira();
+demonios.forEach(function(d){if(d.hit>0)d.hit--;if(d.morto){d.morto++;return}
+var dx=px-d.x,dy=py-d.y,dist=Math.hypot(dx,dy);
+if(dist>0.9){var vx=dx/dist*d.vel/60,vy=dy/dist*d.vel/60;
+if(livre(d.x+vx,d.y))d.x+=vx;if(livre(d.x,d.y+vy))d.y+=vy}
+else if(quadro-d.ataque>48){d.ataque=quadro;vida-=6;danoFlash=12;
+if(vida<=0){vida=0;jogando=false;fim=true;
+if(abates>recorde)recorde=abates}}});
+demonios=demonios.filter(function(d){return d.morto<45});
+itens.forEach(function(it){if(Math.hypot(it.x-px,it.y-py)<0.6&&!it.pego){it.pego=true;
+if(it.tipo==="vida"){vida=Math.min(100,vida+40);aviso("✚ +40 de vida","#7CFC00")}
+else{mun+=25;aviso("🔫 +25 de munição","#ffd54a")}}});
+itens=itens.filter(function(it){return !it.pego});
+}
+// teto com vigas e brilho de lava
+var gt=cx.createLinearGradient(0,0,0,H/2);
+gt.addColorStop(0,"#0a0303");gt.addColorStop(1,"#3d1a10");
+cx.fillStyle=gt;cx.fillRect(0,0,W,H/2);
+cx.strokeStyle="rgba(0,0,0,.55)";cx.lineWidth=3;
+for(var v=0;v<7;v++){var vy=Math.pow(v/7,1.8)*H/2;
+cx.beginPath();cx.moveTo(0,vy);cx.lineTo(W,vy);cx.stroke()}
+cx.strokeStyle="rgba(255,90,40,.13)";cx.lineWidth=2;
+for(var r2=-4;r2<=4;r2++){cx.beginPath();cx.moveTo(W/2+r2*26,H/2);
+cx.lineTo(W/2+r2*180,0);cx.stroke()}
+// chão de pedra com grade em perspectiva e rachaduras de lava
+var gc=cx.createLinearGradient(0,H/2,0,H);
+gc.addColorStop(0,"#45220f");gc.addColorStop(0.5,"#2a140a");gc.addColorStop(1,"#120604");
+cx.fillStyle=gc;cx.fillRect(0,H/2,W,H/2);
+cx.strokeStyle="rgba(0,0,0,.5)";cx.lineWidth=2;
+for(var f2=1;f2<9;f2++){var fy=H/2+Math.pow(f2/9,1.7)*H/2;
+cx.beginPath();cx.moveTo(0,fy);cx.lineTo(W,fy);cx.stroke()}
+for(var r3=-5;r3<=5;r3++){cx.beginPath();cx.moveTo(W/2+r3*24,H/2);
+cx.lineTo(W/2+r3*190,H);cx.stroke()}
+cx.save();cx.shadowColor="#ff6a1a";cx.shadowBlur=10;
+cx.strokeStyle="rgba(255,106,26,.5)";cx.lineWidth=2;
+for(var lava=0;lava<4;lava++){var lx=(lava*173+((quadro*0)%1))%W;
+cx.beginPath();cx.moveTo(lx,H-8-lava*16);
+cx.lineTo(lx+36,H-22-lava*18);cx.lineTo(lx+58,H-14-lava*20);cx.stroke()}
+cx.restore();
+// paredes com textura por raycasting
+var FOV=1.15,zbuf=[];
+for(var col=0;col<W;col+=4){var ang=pa-FOV/2+FOV*col/W;
+var r=raio(ang);zbuf[col/4]=r.dist;
+var alt=Math.min(H*2.4,H/Math.max(r.dist,0.05));
+var topo=(H-alt)/2;
+cx.fillStyle=CORES[r.tipo][r.lado];
+cx.fillRect(col,topo,4,alt);
+// textura: fileiras de tijolo/painel + junta vertical deslocada
+var fileiras=6,fh=alt/fileiras;
+cx.fillStyle=ESCURO[r.tipo];
+for(var fi=1;fi<fileiras;fi++)cx.fillRect(col,topo+fi*fh-1,4,2);
+var desloc=(Math.floor(r.wx*4)%2)?0.5:0;
+for(var fj=0;fj<fileiras;fj++){
+var junta=((r.wx*2+desloc*(fj%2))%1);
+if(junta<0.045)cx.fillRect(col,topo+fj*fh,4,fh)}
+if(r.tipo===2){ // runas brilhando na parede roxa
+var runa=Math.floor(r.wx*8);
+if(runa%3===0&&r.wx*8-runa<0.22){
+cx.fillStyle="rgba(200,150,255,"+(0.5+Math.sin(quadro*0.15+runa)*0.3)+")";
+cx.fillRect(col,topo+alt*0.38,4,alt*0.09)}}
+if(r.tipo===3){ // musgo/limo verde escorrendo
+if(r.wx>0.15&&r.wx<0.3){cx.fillStyle="rgba(90,200,110,.35)";
+cx.fillRect(col,topo,4,alt*0.45)}}
+// rodapé e topo da parede
+cx.fillStyle="rgba(0,0,0,.45)";
+cx.fillRect(col,topo+alt-alt*0.05,4,alt*0.05);
+cx.fillRect(col,topo,4,alt*0.03);
+var sombra=Math.min(0.78,r.dist/11);
+cx.fillStyle="rgba(0,0,0,"+sombra+")";cx.fillRect(col,topo,4,alt)}
+// sprites do mais longe pro mais perto
+var sprites=[];
+demonios.forEach(function(d){sprites.push({d:d,dist:Math.hypot(d.x-px,d.y-py)})});
+itens.forEach(function(it){sprites.push({it:it,dist:Math.hypot(it.x-px,it.y-py)})});
+sprites.sort(function(a,b){return b.dist-a.dist});
+sprites.forEach(function(sp){var alvo=sp.d||sp.it;
+var dx=alvo.x-px,dy=alvo.y-py;
+var dif=Math.atan2(dy,dx)-pa;
+while(dif>Math.PI)dif-=2*Math.PI;while(dif<-Math.PI)dif+=2*Math.PI;
+if(Math.abs(dif)>FOV/2+0.4||sp.dist<0.15)return;
+var sx=W/2+Math.tan(dif)/(Math.tan(FOV/2))*W/2;
+var colIdx=Math.max(0,Math.min(159,Math.floor(sx/4)));
+if(zbuf[colIdx]<sp.dist-0.25)return;
+var alt=H/Math.max(sp.dist,0.1);
+if(sp.d)desenhaDemonio(sx,H/2+alt/2,alt*0.92,sp.d);
+else{var tam=alt*0.24,iy=H/2+alt/2-tam+Math.sin(quadro*0.12)*3;
+cx.fillStyle="rgba(0,0,0,.4)";cx.beginPath();
+cx.ellipse(sx,H/2+alt/2,tam*0.55,tam*0.14,0,0,7);cx.fill();
+cx.save();cx.shadowColor=sp.it.tipo==="vida"?"#ff3b30":"#ffd54a";cx.shadowBlur=14;
+cx.fillStyle=sp.it.tipo==="vida"?"#f2f2f2":"#2e5c2e";
+cx.fillRect(sx-tam/2,iy,tam,tam*0.82);
+cx.strokeStyle=sp.it.tipo==="vida"?"#ff3b30":"#ffd54a";cx.lineWidth=3;
+cx.strokeRect(sx-tam/2,iy,tam,tam*0.82);cx.restore();
+cx.fillStyle=sp.it.tipo==="vida"?"#ff3b30":"#ffd54a";
+cx.font="900 "+Math.max(11,tam*0.62)+"px system-ui";cx.textAlign="center";
+cx.fillText(sp.it.tipo==="vida"?"✚":"▬",sx,iy+tam*0.64)}});
+// partículas (sangue/faísca)
+particulas=particulas.filter(function(p){return p.t<34});
+particulas.forEach(function(p){p.t++;p.x+=p.vx;p.y+=p.vy;p.vy+=0.35;
+cx.globalAlpha=Math.max(0,1-p.t/34);cx.fillStyle=p.cor;
+cx.beginPath();cx.arc(p.x,p.y,p.tam,0,7);cx.fill();cx.globalAlpha=1});
+// clarão do tiro ilumina a tela
+if(flash>0){cx.fillStyle="rgba(255,180,60,"+(flash*0.022)+")";
+cx.fillRect(0,0,W,H)}
+// arma detalhada na mão
+var bob=(teclas.f||teclas.t)?Math.sin(quadro*0.32)*6:Math.sin(quadro*0.05)*2;
+var sway=(teclas.e?-7:0)+(teclas.d?7:0);
+cx.save();cx.translate(W/2+sway,H+8+bob+(flash>0?13:0));
+var gm=cx.createLinearGradient(-20,0,20,0);
+gm.addColorStop(0,"#14171a");gm.addColorStop(0.5,"#4a525c");gm.addColorStop(1,"#14171a");
+cx.fillStyle=gm;cx.fillRect(-15,-122,30,122);
+cx.fillStyle="#20262c";cx.fillRect(-10,-156,20,44);
+cx.fillStyle="#0c0e10";cx.fillRect(-5,-176,10,24);
+cx.fillStyle="#ff3b30";cx.fillRect(-2,-182,4,8); // mira da arma
+cx.fillStyle="#394047";
+for(var anel=0;anel<4;anel++)cx.fillRect(-16,-108+anel*16,32,5);
+// bomba de madeira com veios
+var gw=cx.createLinearGradient(-24,0,24,0);
+gw.addColorStop(0,"#4a2c14");gw.addColorStop(0.5,"#8a5a2e");gw.addColorStop(1,"#4a2c14");
+cx.fillStyle=gw;cx.beginPath();
+cx.moveTo(-23,-58);cx.lineTo(23,-58);cx.lineTo(18,0);cx.lineTo(-18,0);
+cx.closePath();cx.fill();
+cx.strokeStyle="rgba(40,20,5,.6)";cx.lineWidth=2;
+for(var veio=-1;veio<=1;veio++){cx.beginPath();
+cx.moveTo(veio*12,-56);cx.quadraticCurveTo(veio*16,-28,veio*11,-2);cx.stroke()}
+// mão segurando, com dedos
+cx.fillStyle="#c98a5a";cx.beginPath();cx.ellipse(0,-16,28,21,0,0,7);cx.fill();
+cx.fillStyle="#b57847";
+for(var ded=0;ded<4;ded++){cx.beginPath();
+cx.ellipse(-16+ded*10,-34,5.5,10,0.25,0,7);cx.fill()}
+cx.fillStyle="#c98a5a";cx.beginPath();
+cx.ellipse(24,-26,8,13,-0.6,0,7);cx.fill();
+if(flash>0){flash--;
+cx.save();cx.shadowColor="#ffe45e";cx.shadowBlur=34;
+cx.fillStyle="#ffe45e";cx.beginPath();
+for(var f=0;f<10;f++){var fa=f*Math.PI/5+Math.random()*0.35;
+var fr=f%2?20:58;cx.lineTo(Math.cos(fa)*fr,-184+Math.sin(fa)*fr)}
+cx.closePath();cx.fill();
+cx.fillStyle="#ff8a3d";cx.beginPath();cx.arc(0,-184,19,0,7);cx.fill();
+cx.fillStyle="#fff7d6";cx.beginPath();cx.arc(0,-184,9,0,7);cx.fill();
+cx.restore()}
+cx.restore();
+// mira: fica vermelha quando tem demônio no alvo
+var corMira=naMira&&jogando?"#ff3b30":"rgba(255,255,255,.92)";
+var gap=naMira?4:7;
+cx.strokeStyle=corMira;cx.lineWidth=2.5;cx.lineCap="round";
+cx.beginPath();
+cx.moveTo(W/2-16,H/2);cx.lineTo(W/2-gap,H/2);
+cx.moveTo(W/2+gap,H/2);cx.lineTo(W/2+16,H/2);
+cx.moveTo(W/2,H/2-16);cx.lineTo(W/2,H/2-gap);
+cx.moveTo(W/2,H/2+gap);cx.lineTo(W/2,H/2+16);cx.stroke();
+cx.fillStyle=corMira;cx.beginPath();cx.arc(W/2,H/2,2,0,7);cx.fill();
+// marcador de acerto/abate
+if(marcaHit>0){marcaHit--;
+cx.strokeStyle=marcaKill>0?"#7CFC00":"#fff";cx.lineWidth=3;
+var ms=marcaKill>0?17:12;
+cx.beginPath();
+cx.moveTo(W/2-ms,H/2-ms);cx.lineTo(W/2-ms/2,H/2-ms/2);
+cx.moveTo(W/2+ms,H/2-ms);cx.lineTo(W/2+ms/2,H/2-ms/2);
+cx.moveTo(W/2-ms,H/2+ms);cx.lineTo(W/2-ms/2,H/2+ms/2);
+cx.moveTo(W/2+ms,H/2+ms);cx.lineTo(W/2+ms/2,H/2+ms/2);cx.stroke()}
+if(marcaKill>0)marcaKill--;
+// minimapa/radar no canto
+if(jogando){var mm=74,mx0=W-mm-10,my0=10,esc=mm/MW;
+cx.fillStyle="rgba(10,2,2,.72)";cx.fillRect(mx0-3,my0-3,mm+6,mm+6);
+cx.strokeStyle="#7a1d14";cx.lineWidth=2;cx.strokeRect(mx0-3,my0-3,mm+6,mm+6);
+for(var gy=0;gy<MH;gy++)for(var gx=0;gx<MW;gx++)
+if(+MAPA[gy][gx]){cx.fillStyle="rgba(255,120,80,.5)";
+cx.fillRect(mx0+gx*esc,my0+gy*esc,esc,esc)}
+cx.fillStyle="#ffd54a";
+itens.forEach(function(it){cx.fillRect(mx0+it.x*esc-2,my0+it.y*esc-2,4,4)});
+cx.fillStyle="#ff3b30";
+demonios.forEach(function(d){if(!d.morto){cx.beginPath();
+cx.arc(mx0+d.x*esc,my0+d.y*esc,3,0,7);cx.fill()}});
+cx.save();cx.translate(mx0+px*esc,my0+py*esc);cx.rotate(pa);
+cx.fillStyle="#7CFC00";cx.beginPath();
+cx.moveTo(6,0);cx.lineTo(-4,-4);cx.lineTo(-4,4);cx.closePath();cx.fill();
+cx.restore()}
+// dano: vinheta vermelha; vida baixa pulsa
+if(danoFlash>0){danoFlash--;
+var gv=cx.createRadialGradient(W/2,H/2,H*0.32,W/2,H/2,H*0.85);
+gv.addColorStop(0,"rgba(255,0,0,0)");
+gv.addColorStop(1,"rgba(255,0,0,"+(danoFlash/16)+")");
+cx.fillStyle=gv;cx.fillRect(0,0,W,H)}
+if(jogando&&vida<=30){var pulso2=0.16+Math.sin(quadro*0.18)*0.1;
+var gv2=cx.createRadialGradient(W/2,H/2,H*0.35,W/2,H/2,H*0.9);
+gv2.addColorStop(0,"rgba(255,0,0,0)");gv2.addColorStop(1,"rgba(255,0,0,"+pulso2+")");
+cx.fillStyle=gv2;cx.fillRect(0,0,W,H)}
+// banner da onda
+if(bannerOnda>0&&jogando){bannerOnda--;
+cx.globalAlpha=Math.min(1,bannerOnda/30);
+cx.textAlign="center";cx.font="900 44px system-ui";
+cx.fillStyle="#ffb340";cx.shadowColor="#ff3b30";cx.shadowBlur=18;
+cx.fillText("🌊 ONDA "+onda,W/2,86);cx.shadowBlur=0;cx.globalAlpha=1}
+// avisos flutuantes
+avisos=avisos.filter(function(a){return a.t<80});
+avisos.forEach(function(a,i){a.t++;
+cx.globalAlpha=Math.max(0,1-a.t/80);cx.textAlign="center";
+cx.font="900 21px system-ui";cx.fillStyle=a.cor;
+cx.shadowColor="#000";cx.shadowBlur=6;
+cx.fillText(a.txt,W/2,116+i*26-a.t*0.25);
+cx.shadowBlur=0;cx.globalAlpha=1});
+document.getElementById("vida").textContent=vida;
+document.getElementById("vidaBarra").style.width=vida+"%";
+document.getElementById("mun").textContent=mun;
+document.getElementById("abates").textContent=abates;
+document.getElementById("onda").textContent=onda;
+if(!jogando){
+var go=cx.createLinearGradient(0,0,0,H);
+go.addColorStop(0,"rgba(60,4,4,.82)");go.addColorStop(1,"rgba(10,0,0,.9)");
+cx.fillStyle=go;cx.fillRect(0,0,W,H);
+// chamas embaixo
+for(var ch=0;ch<26;ch++){var chx=ch*(W/25)+Math.sin(quadro*0.2+ch)*6;
+var chh=26+Math.sin(quadro*0.3+ch*1.7)*14+Math.random()*8;
+var gf=cx.createLinearGradient(0,H,0,H-chh-30);
+gf.addColorStop(0,"rgba(255,60,20,.85)");gf.addColorStop(1,"rgba(255,180,60,0)");
+cx.fillStyle=gf;cx.beginPath();
+cx.moveTo(chx-16,H);cx.quadraticCurveTo(chx,H-chh-34,chx+16,H);
+cx.closePath();cx.fill()}
+cx.textAlign="center";
+cx.save();cx.shadowColor="#ff3b30";cx.shadowBlur=26;
+cx.fillStyle="#ff3b30";cx.font="900 58px system-ui";
+cx.fillText(fim?"💀 VOCÊ MORREU":"🔥 DOOM 🔥",W/2,116);cx.restore();
+cx.fillStyle="#fff";cx.font="700 21px system-ui";
+cx.fillText(fim?("Abates: "+abates+" • Onda: "+onda+" • Recorde: "+recorde):
+"O meme roda em tudo… até no WhatsApp 🤣",W/2,156);
+if(!fim){cx.font="600 17px system-ui";cx.fillStyle="#ffd9c4";
+cx.fillText("Segure ⬆️ pra andar, ◀️ ▶️ pra girar",W/2,190);
+cx.fillText("Arraste na tela pra mirar • segure ATIRAR 🔥",W/2,216)}
+var pisca=0.65+Math.sin(quadro*0.12)*0.35;
+cx.globalAlpha=pisca;cx.font="900 27px system-ui";cx.fillStyle="#ffb340";
+cx.fillText(fim?"▶️ Toque em ATIRAR pra jogar de novo":"▶️ Toque em ATIRAR pra começar",W/2,262);
+cx.globalAlpha=1}
+requestAnimationFrame(passo)}
+novaOnda();passo();
+</script></body></html>

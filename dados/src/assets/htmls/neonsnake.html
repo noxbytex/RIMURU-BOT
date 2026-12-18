@@ -1,0 +1,504 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>YORU ARCADE - NEON SNAKE</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+background:#090812;color:white;font-family:Arial,sans-serif;
+min-height:100vh;display:flex;flex-direction:column;
+align-items:center;padding:18px 12px;
+touch-action:manipulation;user-select:none
+}
+.header{text-align:center;margin-bottom:18px}
+.logo{color:#b58aff;font-size:23px;font-weight:900;letter-spacing:5px;text-shadow:0 0 15px #873bff}
+.subtitle{color:#77718f;font-size:10px;letter-spacing:4px;margin-top:5px}
+.info{
+width:100%;max-width:420px;display:flex;justify-content:space-between;
+background:#151323;border:1px solid #302447;border-radius:8px;
+padding:13px;margin-bottom:12px
+}
+.info div{text-align:center}
+.label{display:block;color:#77718f;font-size:9px;letter-spacing:2px;margin-bottom:5px}
+.value{font-size:20px;font-weight:bold;color:#d3b5ff;font-variant-numeric:tabular-nums}
+#game{
+width:100%;max-width:420px;background:#0d0b19;
+border:1px solid #6941a5;border-radius:10px;overflow:hidden;
+box-shadow:0 0 25px #6824ad33
+}
+canvas{width:100%;height:auto;display:block;touch-action: manipulation}
+.controls{width:100%;max-width:420px;display:flex;gap:10px;margin-top:13px}
+button{
+background:#241839;border:1px solid #7544ad;color:white;
+border-radius:7px;padding:12px;font-weight:bold;flex:1;
+touch-action:manipulation
+}
+button:active{background:#7040a8}
+.dpad{
+margin-top:18px;display:grid;
+grid-template-columns:repeat(3,55px);
+grid-template-rows:repeat(2,48px);gap:5px
+}
+.dpad button{
+font-size:22px;padding:5px;background:#171127;
+border:1px solid #8e52d5;box-shadow:0 0 8px #873bff33
+}
+.up{grid-column:2}
+.left{grid-column:1;grid-row:2}
+.down{grid-column:2;grid-row:2}
+.right{grid-column:3;grid-row:2}
+.tip{color:#77718f;font-size:10px;margin-top:15px;text-align:center;letter-spacing:1px}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+<div class="logo">YORU ARCADE</div>
+<div class="subtitle">NEON SNAKE</div>
+</div>
+
+<div class="info">
+<div><span class="label">SCORE</span><span class="value" id="score">00000</span></div>
+<div><span class="label">BEST</span><span class="value" id="best">00000</span></div>
+<div><span class="label">LEVEL</span><span class="value" id="level">01</span></div>
+</div>
+
+<div id="game">
+<canvas id="canvas" width="400" height="400"></canvas>
+</div>
+
+<div class="controls">
+<button onclick="startGame()">REINICIAR</button>
+<button onclick="togglePause()">PAUSAR</button>
+</div>
+
+<div class="dpad">
+<button class="up" onclick="changeDirection(0,-1)">▲</button>
+<button class="left" onclick="changeDirection(-1,0)">◀</button>
+<button class="down" onclick="changeDirection(0,1)">▼</button>
+<button class="right" onclick="changeDirection(1,0)">▶</button>
+</div>
+
+<div class="tip">
+USE AS SETAS PARA CONTROLAR<br>
+NÃO BATA NAS PAREDES NEM NA PRÓPRIA COBRA
+</div>
+
+<script>
+const _ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+(function(){
+
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+
+const scoreEl=document.getElementById("score");
+const bestEl=document.getElementById("best");
+const levelEl=document.getElementById("level");
+
+const SIZE=20;
+const CELLS=20;
+
+let snake=[];
+let food={x:12,y:10};
+
+let direction={x:1,y:0};
+let nextDirection={x:1,y:0};
+
+let score=0;
+let best=0;
+let level=1;
+let speed=140;
+
+let running=false;
+let paused=false;
+let gameOver=false;
+let timer=null;
+
+function formatScore(value){
+return String(value).padStart(5,"0");
+}
+
+// Armazenamento protegido para WebViews
+try{
+best=Number(_ls.get("neonSnakeBest"))||0;
+}catch(e){
+best=0;
+}
+
+function saveBest(){
+try{
+_ls.set("neonSnakeBest",String(best));
+}catch(e){}
+}
+
+function updateInfo(){
+scoreEl.textContent=formatScore(score);
+bestEl.textContent=formatScore(best);
+levelEl.textContent=String(level).padStart(2,"0");
+}
+
+// INICIAR
+function startGame(){
+
+clearInterval(timer);
+
+snake=[
+{x:8,y:10},
+{x:7,y:10},
+{x:6,y:10}
+];
+
+direction={x:1,y:0};
+nextDirection={x:1,y:0};
+
+score=0;
+level=1;
+speed=140;
+
+running=true;
+paused=false;
+gameOver=false;
+
+createFood();
+updateInfo();
+render();
+
+timer=setInterval(gameLoop,speed);
+}
+
+// COMIDA
+function createFood(){
+
+let attempts=0;
+
+do{
+food={
+x:Math.floor(Math.random()*CELLS),
+y:Math.floor(Math.random()*CELLS)
+};
+attempts++;
+}while(
+snake.some(part=>part.x===food.x&&part.y===food.y)
+&&attempts<500
+);
+
+}
+
+// DIREÇÃO
+function changeDirection(x,y){
+
+if(gameOver){
+startGame();
+return;
+}
+
+if(!running){
+if(!paused) startGame();
+return;
+}
+
+if(paused)return;
+
+if(x===-direction.x&&y===-direction.y)return;
+
+nextDirection={x,y};
+}
+
+// TECLADO
+document.addEventListener("keydown",function(e){
+
+const keys={
+ArrowUp:[0,-1],
+ArrowDown:[0,1],
+ArrowLeft:[-1,0],
+ArrowRight:[1,0],
+w:[0,-1],
+s:[0,1],
+a:[-1,0],
+d:[1,0]
+};
+
+if(keys[e.key]){
+e.preventDefault();
+changeDirection(keys[e.key][0],keys[e.key][1]);
+}
+
+if(e.code==="Space"){
+e.preventDefault();
+
+if(gameOver||!running&&!paused){
+startGame();
+}else{
+togglePause();
+}
+}
+
+});
+
+// TOCAR NA TELA PARA COMEÇAR
+canvas.addEventListener("click",function(){
+if(!running&&!paused){
+startGame();
+}
+});
+
+// LÓGICA
+function gameLoop(){
+
+if(!running||paused)return;
+
+direction={x:nextDirection.x,y:nextDirection.y};
+
+const head={
+x:snake[0].x+direction.x,
+y:snake[0].y+direction.y
+};
+
+// PAREDES
+if(
+head.x<0||head.y<0||
+head.x>=CELLS||head.y>=CELLS
+){
+endGame();
+return;
+}
+
+const eating=head.x===food.x&&head.y===food.y;
+
+const body=eating?snake:snake.slice(0,-1);
+
+// CORPO
+if(body.some(part=>part.x===head.x&&part.y===head.y)){
+endGame();
+return;
+}
+
+snake.unshift(head);
+
+if(eating){
+
+score+=10;
+
+if(score>best){
+best=score;
+saveBest();
+}
+
+createFood();
+
+const newLevel=Math.floor(score/100)+1;
+
+if(newLevel!==level){
+level=newLevel;
+speed=Math.max(55,140-(level-1)*10);
+
+clearInterval(timer);
+timer=setInterval(gameLoop,speed);
+}
+
+}else{
+snake.pop();
+}
+
+updateInfo();
+render();
+}
+
+// FUNDO
+function drawBackground(){
+
+ctx.fillStyle="#0d0b19";
+ctx.fillRect(0,0,400,400);
+
+ctx.strokeStyle="#ffffff08";
+ctx.lineWidth=1;
+
+for(let i=0;i<=400;i+=SIZE){
+
+ctx.beginPath();
+ctx.moveTo(i,0);
+ctx.lineTo(i,400);
+ctx.stroke();
+
+ctx.beginPath();
+ctx.moveTo(0,i);
+ctx.lineTo(400,i);
+ctx.stroke();
+
+}
+
+}
+
+// COBRA
+function drawSnake(){
+
+snake.forEach(function(part,index){
+
+const x=part.x*SIZE;
+const y=part.y*SIZE;
+
+ctx.save();
+
+ctx.shadowBlur=index===0?18:10;
+ctx.shadowColor=index===0?"#c084fc":"#8b5cf6";
+
+const gradient=ctx.createLinearGradient(x,y,x+SIZE,y+SIZE);
+gradient.addColorStop(0,"#d8b4fe");
+gradient.addColorStop(1,"#7c3aed");
+
+ctx.fillStyle=gradient;
+
+// Retângulos compatíveis com WebViews antigos.
+// Não usa ctx.roundRect().
+ctx.fillRect(x+2,y+2,SIZE-4,SIZE-4);
+
+if(index===0){
+
+ctx.shadowBlur=0;
+ctx.fillStyle="#ffffff";
+
+let eye1,eye2;
+
+if(direction.x!==0){
+eye1=[direction.x>0?13:4,5];
+eye2=[direction.x>0?13:4,13];
+}else{
+eye1=[5,direction.y>0?13:4];
+eye2=[13,direction.y>0?13:4];
+}
+
+ctx.fillRect(x+eye1[0],y+eye1[1],3,3);
+ctx.fillRect(x+eye2[0],y+eye2[1],3,3);
+
+}
+
+ctx.restore();
+
+});
+
+}
+
+// COMIDA
+function drawFood(){
+
+const x=food.x*SIZE+SIZE/2;
+const y=food.y*SIZE+SIZE/2;
+
+ctx.save();
+
+ctx.shadowBlur=20;
+ctx.shadowColor="#ff3d9a";
+ctx.fillStyle="#ff4d91";
+
+ctx.beginPath();
+ctx.arc(x,y,7,0,Math.PI*2);
+ctx.fill();
+
+ctx.fillStyle="#fff";
+ctx.beginPath();
+ctx.arc(x-2,y-2,2,0,Math.PI*2);
+ctx.fill();
+
+ctx.restore();
+
+}
+
+// MENSAGEM
+function drawMessage(title,subtitle){
+
+ctx.fillStyle="#090812dd";
+ctx.fillRect(0,0,400,400);
+
+ctx.textAlign="center";
+ctx.shadowBlur=15;
+ctx.shadowColor="#a855f7";
+
+ctx.fillStyle="#d6a8ff";
+ctx.font="bold 25px Arial";
+ctx.fillText(title,200,185);
+
+ctx.shadowBlur=0;
+ctx.fillStyle="#aaa";
+ctx.font="11px Arial";
+ctx.fillText(subtitle,200,220);
+
+}
+
+// DESENHO
+function render(){
+
+drawBackground();
+
+if(snake.length>0)drawSnake();
+drawFood();
+
+if(gameOver){
+drawMessage("GAME OVER","TOQUE PARA REINICIAR");
+}else if(paused){
+drawMessage("PAUSADO","PRESSIONE ESPAÇO PARA VOLTAR");
+}else if(!running){
+drawMessage("NEON SNAKE","TOQUE PARA COMEÇAR");
+}
+
+}
+
+// FIM
+function endGame(){
+
+running=false;
+paused=false;
+gameOver=true;
+
+clearInterval(timer);
+render();
+
+}
+
+// PAUSAR
+function togglePause(){
+
+if(gameOver)return;
+
+if(!running&&!paused)return;
+
+paused=!paused;
+running=!paused;
+
+if(paused){
+clearInterval(timer);
+}else{
+clearInterval(timer);
+timer=setInterval(gameLoop,speed);
+}
+
+render();
+
+}
+
+// EXPOR FUNÇÕES PARA OS BOTÕES HTML
+window.startGame=startGame;
+window.changeDirection=changeDirection;
+window.togglePause=togglePause;
+
+// TELA INICIAL
+snake=[
+{x:8,y:10},
+{x:7,y:10},
+{x:6,y:10}
+];
+
+createFood();
+updateInfo();
+render();
+
+})();
+</script>
+
+</body>
+</html>

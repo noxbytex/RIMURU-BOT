@@ -1,0 +1,722 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+
+<title>YORU ARCADE - BREAKOUT</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #090812;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 12px;
+    overflow: hidden;
+    touch-action: none;
+}
+
+.header {
+    width: 100%;
+    max-width: 420px;
+    text-align: center;
+    margin-bottom: 18px;
+}
+
+.logo {
+    font-size: 23px;
+    font-weight: 900;
+    letter-spacing: 5px;
+    color: #b58aff;
+    text-shadow: 0 0 15px #873bff;
+}
+
+.subtitle {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: #77718f;
+    margin-top: 5px;
+}
+
+.info {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 420px;
+    padding: 12px 15px;
+    background: #151323;
+    border: 1px solid #302447;
+    border-radius: 8px;
+    margin-bottom: 12px;
+}
+
+.info div {
+    text-align: center;
+}
+
+.label {
+    display: block;
+    color: #77718f;
+    font-size: 9px;
+    letter-spacing: 2px;
+    margin-bottom: 5px;
+}
+
+.value {
+    font-size: 20px;
+    font-weight: bold;
+    color: #d3b5ff;
+    font-variant-numeric: tabular-nums;
+}
+
+#game {
+    width: 100%;
+    max-width: 420px;
+    background: #0d0b19;
+    border: 1px solid #6941a5;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 0 25px #6824ad33;
+    position: relative;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+}
+
+.controls {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    max-width: 420px;
+    margin-top: 15px;
+}
+
+button {
+    flex: 1;
+    padding: 13px 8px;
+    background: #241839;
+    border: 1px solid #7544ad;
+    color: white;
+    border-radius: 7px;
+    font-weight: bold;
+    font-size: 12px;
+    letter-spacing: 1px;
+}
+
+button:active {
+    background: #7040a8;
+}
+
+.tip {
+    margin-top: 15px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #77718f;
+    text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+    <div class="logo">YORU ARCADE</div>
+    <div class="subtitle">CLASSIC GAMES COLLECTION</div>
+</div>
+
+<div class="info">
+    <div>
+        <span class="label">SCORE</span>
+        <span class="value" id="score">00000</span>
+    </div>
+
+    <div>
+        <span class="label">LIVES</span>
+        <span class="value" id="lives">03</span>
+    </div>
+
+    <div>
+        <span class="label">LEVEL</span>
+        <span class="value" id="level">01</span>
+    </div>
+</div>
+
+<div id="game">
+    <canvas id="canvas" width="420" height="550"></canvas>
+</div>
+
+<div class="controls">
+    <button onclick="startGame()">REINICIAR</button>
+    <button onclick="togglePause()">PAUSAR</button>
+</div>
+
+<div class="tip">
+    ARRASTE PARA CONTROLAR A RAQUETE<br>
+    OU USE AS SETAS DO TECLADO
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const scoreEl = document.getElementById("score");
+const livesEl = document.getElementById("lives");
+const levelEl = document.getElementById("level");
+
+const W = 420;
+const H = 550;
+
+let score = 0;
+let lives = 3;
+let level = 1;
+
+let running = false;
+let paused = false;
+let gameOver = false;
+let victory = false;
+
+let animation = null;
+let lastTime = 0;
+
+const paddle = {
+    x: 165,
+    y: 510,
+    width: 90,
+    height: 10,
+    speed: 8
+};
+
+const ball = {
+    x: 210,
+    y: 480,
+    radius: 7,
+    vx: 3,
+    vy: -4,
+    speed: 5
+};
+
+let bricks = [];
+let particles = [];
+let keys = {};
+
+function formatScore(value) {
+    return String(value).padStart(5, "0");
+}
+
+function updateInfo() {
+    scoreEl.textContent = formatScore(score);
+    livesEl.textContent = String(lives).padStart(2, "0");
+    levelEl.textContent = String(level).padStart(2, "0");
+}
+
+// CRIAR BLOCOS
+function createBricks() {
+    bricks = [];
+
+    const rows = Math.min(4 + level, 7);
+    const cols = 7;
+
+    const gap = 7;
+    const margin = 18;
+    const width = (W - margin * 2 - gap * (cols - 1)) / cols;
+
+    const colors = [
+        "#ff4d91",
+        "#a855f7",
+        "#6558ff",
+        "#26b7e8",
+        "#35d6a0",
+        "#e8a13a",
+        "#ed5b73"
+    ];
+
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            bricks.push({
+                x: margin + c * (width + gap),
+                y: 65 + r * 28,
+                width,
+                height: 19,
+                color: colors[r % colors.length],
+                active: true,
+                hp: level >= 3 && r < 2 ? 2 : 1
+            });
+        }
+    }
+}
+
+// DESENHAR FUNDO
+function drawBackground() {
+    ctx.fillStyle = "#0d0b19";
+    ctx.fillRect(0, 0, W, H);
+
+    // Grade decorativa
+    ctx.strokeStyle = "#ffffff08";
+    ctx.lineWidth = 1;
+
+    for (let x = 0; x < W; x += 30) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+    }
+
+    for (let y = 0; y < H; y += 30) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+    }
+
+    // Linha superior
+    ctx.fillStyle = "#9d5cff";
+    ctx.fillRect(15, 35, W - 30, 1);
+}
+
+// DESENHAR BLOCOS
+function drawBricks() {
+    bricks.forEach(brick => {
+        if (!brick.active) return;
+
+        ctx.save();
+
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = brick.color;
+
+        ctx.fillStyle = brick.color;
+        ctx.beginPath();
+        ctx.roundRect(
+            brick.x,
+            brick.y,
+            brick.width,
+            brick.height,
+            4
+        );
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff35";
+        ctx.fillRect(
+            brick.x + 4,
+            brick.y + 3,
+            brick.width - 8,
+            2
+        );
+
+        if (brick.hp > 1) {
+            ctx.fillStyle = "#fff";
+            ctx.font = "10px Arial";
+            ctx.textAlign = "center";
+            ctx.fillText(
+                "2",
+                brick.x + brick.width / 2,
+                brick.y + 14
+            );
+        }
+
+        ctx.restore();
+    });
+}
+
+// RAQUETE
+function drawPaddle() {
+    ctx.save();
+
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = "#a855f7";
+
+    const gradient = ctx.createLinearGradient(
+        paddle.x,
+        paddle.y,
+        paddle.x + paddle.width,
+        paddle.y
+    );
+
+    gradient.addColorStop(0, "#7040c8");
+    gradient.addColorStop(0.5, "#d8a5ff");
+    gradient.addColorStop(1, "#7040c8");
+
+    ctx.fillStyle = gradient;
+
+    ctx.beginPath();
+    ctx.roundRect(
+        paddle.x,
+        paddle.y,
+        paddle.width,
+        paddle.height,
+        6
+    );
+
+    ctx.fill();
+    ctx.restore();
+}
+
+// BOLA
+function drawBall() {
+    ctx.save();
+
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = "#fff";
+
+    ctx.fillStyle = "#ffffff";
+
+    ctx.beginPath();
+    ctx.arc(
+        ball.x,
+        ball.y,
+        ball.radius,
+        0,
+        Math.PI * 2
+    );
+
+    ctx.fill();
+    ctx.restore();
+}
+
+// PARTÍCULAS
+function createParticles(x, y, color) {
+    for (let i = 0; i < 8; i++) {
+        particles.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 5,
+            vy: (Math.random() - 0.5) * 5,
+            life: 25,
+            color
+        });
+    }
+}
+
+function drawParticles() {
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life / 25;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 4, 4);
+
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+    });
+
+    ctx.globalAlpha = 1;
+
+    particles = particles.filter(p => p.life > 0);
+}
+
+// COLISÃO
+function checkCollision() {
+    // Paredes
+    if (ball.x - ball.radius <= 0 ||
+        ball.x + ball.radius >= W) {
+        ball.vx *= -1;
+    }
+
+    if (ball.y - ball.radius <= 0) {
+        ball.vy *= -1;
+    }
+
+    // Raquete
+    if (
+        ball.vy > 0 &&
+        ball.y + ball.radius >= paddle.y &&
+        ball.y - ball.radius <= paddle.y + paddle.height &&
+        ball.x >= paddle.x &&
+        ball.x <= paddle.x + paddle.width
+    ) {
+        const hit =
+            (ball.x - (paddle.x + paddle.width / 2)) /
+            (paddle.width / 2);
+
+        const angle = hit * 1.05;
+
+        ball.speed = Math.sqrt(
+            ball.vx * ball.vx +
+            ball.vy * ball.vy
+        );
+
+        ball.vx = ball.speed * Math.sin(angle);
+        ball.vy = -Math.abs(ball.speed * Math.cos(angle));
+
+        ball.y = paddle.y - ball.radius;
+    }
+
+    // Blocos
+    bricks.forEach(brick => {
+        if (!brick.active) return;
+
+        if (
+            ball.x + ball.radius > brick.x &&
+            ball.x - ball.radius < brick.x + brick.width &&
+            ball.y + ball.radius > brick.y &&
+            ball.y - ball.radius < brick.y + brick.height
+        ) {
+            ball.vy *= -1;
+
+            brick.hp--;
+
+            if (brick.hp <= 0) {
+                brick.active = false;
+                score += 100;
+
+                createParticles(
+                    brick.x + brick.width / 2,
+                    brick.y + brick.height / 2,
+                    brick.color
+                );
+            } else {
+                score += 30;
+            }
+
+            updateInfo();
+        }
+    });
+
+    // Perder vida
+    if (ball.y - ball.radius > H) {
+        lives--;
+        updateInfo();
+
+        if (lives <= 0) {
+            endGame();
+        } else {
+            resetBall();
+        }
+    }
+}
+
+function resetBall() {
+    ball.x = paddle.x + paddle.width / 2;
+    ball.y = 480;
+
+    ball.vx = 3 * (Math.random() > 0.5 ? 1 : -1);
+    ball.vy = -4;
+}
+
+// MOVIMENTAÇÃO
+function update() {
+    if (!running || paused) return;
+
+    if (keys.ArrowLeft || keys.a) {
+        paddle.x -= paddle.speed;
+    }
+
+    if (keys.ArrowRight || keys.d) {
+        paddle.x += paddle.speed;
+    }
+
+    paddle.x = Math.max(
+        0,
+        Math.min(W - paddle.width, paddle.x)
+    );
+
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+
+    checkCollision();
+
+    drawParticles();
+
+    // Verificar fase
+    if (bricks.length && bricks.every(b => !b.active)) {
+        level++;
+        createBricks();
+
+        ball.vx *= 1.08;
+        ball.vy *= 1.08;
+
+        resetBall();
+        updateInfo();
+    }
+}
+
+// RENDERIZAÇÃO
+function render() {
+    drawBackground();
+    drawBricks();
+    drawPaddle();
+    drawBall();
+    drawParticles();
+
+    if (!running && !gameOver && !paused) {
+        drawMessage("YORU ARCADE", "TOQUE PARA COMEÇAR");
+    }
+
+    if (gameOver) {
+        drawMessage("GAME OVER", "TOQUE PARA REINICIAR");
+    }
+
+    if (victory) {
+        drawMessage("VOCÊ VENCEU!", "TOQUE PARA JOGAR NOVAMENTE");
+    }
+
+    if (paused) {
+        drawMessage("PAUSADO", "PRESSIONE CONTINUAR");
+    }
+}
+
+function drawMessage(title, subtitle) {
+    ctx.fillStyle = "#090812dd";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.textAlign = "center";
+
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = "#a855f7";
+
+    ctx.fillStyle = "#d6a8ff";
+    ctx.font = "bold 25px Arial";
+    ctx.fillText(title, W / 2, 245);
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#aaa";
+    ctx.font = "12px Arial";
+    ctx.fillText(subtitle, W / 2, 280);
+}
+
+function loop(timestamp) {
+    if (!running || paused) return;
+
+    update();
+    render();
+
+    animation = requestAnimationFrame(loop);
+}
+
+// INICIAR
+function startGame() {
+    cancelAnimationFrame(animation);
+
+    score = 0;
+    lives = 3;
+    level = 1;
+
+    gameOver = false;
+    victory = false;
+    paused = false;
+    running = true;
+
+    paddle.x = 165;
+
+    particles = [];
+
+    resetBall();
+    createBricks();
+    updateInfo();
+
+    render();
+
+    animation = requestAnimationFrame(loop);
+}
+
+// PAUSAR
+function togglePause() {
+    if (!running && !paused) return;
+
+    paused = !paused;
+
+    if (paused) {
+        running = false;
+        cancelAnimationFrame(animation);
+    } else {
+        running = true;
+        animation = requestAnimationFrame(loop);
+    }
+
+    render();
+}
+
+// TECLADO
+document.addEventListener("keydown", e => {
+    keys[e.key] = true;
+
+    if (
+        e.code === "Space" &&
+        !running &&
+        !paused
+    ) {
+        e.preventDefault();
+
+        if (gameOver || victory) {
+            startGame();
+        } else {
+            startGame();
+        }
+    }
+});
+
+document.addEventListener("keyup", e => {
+    keys[e.key] = false;
+});
+
+// TOQUE / ARRASTAR
+let dragging = false;
+
+canvas.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    dragging = true;
+
+    if (!running && !paused) {
+        startGame();
+    }
+
+    movePaddle(e);
+});
+
+canvas.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    movePaddle(e);
+});
+
+canvas.addEventListener("pointerup", () => {
+    dragging = false;
+});
+
+canvas.addEventListener("pointercancel", () => {
+    dragging = false;
+});
+
+function movePaddle(e) {
+    const rect = canvas.getBoundingClientRect();
+
+    const scale = W / rect.width;
+    const position = (e.clientX - rect.left) * scale;
+
+    paddle.x = position - paddle.width / 2;
+
+    paddle.x = Math.max(
+        0,
+        Math.min(W - paddle.width, paddle.x)
+    );
+}
+
+// FIM DE JOGO
+function endGame() {
+    running = false;
+    gameOver = true;
+
+    cancelAnimationFrame(animation);
+    render();
+}
+
+// INICIALIZAÇÃO
+createBricks();
+resetBall();
+render();
+
+</script>
+</body>
+</html>

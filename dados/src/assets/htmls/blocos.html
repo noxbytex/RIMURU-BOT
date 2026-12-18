@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blocos</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#area{display:flex;gap:10px;width:100%;max-width:380px;align-items:flex-start;justify-content:center}
+canvas{background:#101018;border:3px solid #4a3b32;border-radius:6px;display:block;touch-action:none}
+#lado{display:flex;flex-direction:column;gap:8px;width:90px}
+#lado div{background:var(--campo);border-radius:8px;padding:8px;text-align:center;font-size:.8rem}
+#lado b{display:block;font-size:1.1rem;color:var(--acc)}
+#ctl{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;max-width:380px;margin-top:12px}
+#ctl button{max-width:none;min-width:0;padding:16px 0;font-size:1.2rem;touch-action:none}
+#msg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:#000b;text-align:center;font-weight:bold;padding:10px;border-radius:4px}
+#wrap{position:relative}
+
+</style>
+</head>
+<body>
+<h1>Blocos</h1>
+<div class="controles"><button id="btn-pausa">Pausar</button><button id="btn-reiniciar">Reiniciar</button></div>
+<div id="area"><div id="wrap"><canvas id="c" width="200" height="400" style="width:200px;height:400px"></canvas><div id="msg"></div></div>
+<div id="lado"><div>Próxima<canvas id="n" width="80" height="60" style="width:80px;height:60px;margin-top:4px;border:none;background:transparent"></canvas></div><div>Pontos<b id="pts">0</b></div><div>Linhas<b id="lin">0</b></div><div>Nível<b id="niv">1</b></div></div></div>
+<div id="ctl"><button id="b-esq">&#9664;</button><button id="b-giro">Girar</button><button id="b-dir">&#9654;</button><button id="b-baixo">&#9660;</button><button id="b-queda">Queda</button></div>
+<div class="info">Complete linhas para pontuar. Segure as setas para mover mais rápido. No teclado: setas, espaço para queda.</div>
+<script>
+
+const COL=10,LIN=20,TAM=20;
+const FORMAS={I:[[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],O:[[1,1],[1,1]],T:[[0,1,0],[1,1,1],[0,0,0]],S:[[0,1,1],[1,1,0],[0,0,0]],Z:[[1,1,0],[0,1,1],[0,0,0]],J:[[1,0,0],[1,1,1],[0,0,0]],L:[[0,0,1],[1,1,1],[0,0,0]]};
+const CORES={I:'#22d3ee',O:'#facc15',T:'#a855f7',S:'#22c55e',Z:'#ef4444',J:'#3b82f6',L:'#f97316'};
+let B,peca,prox,saco=[],pts,linhas,nivel,fim,pausado,acc,ultimo,primeiro=true;
+const cv=document.getElementById('c'),cx=cv.getContext('2d'),nv=document.getElementById('n'),nx=nv.getContext('2d');
+function sacola(){if(!saco.length){saco=Object.keys(FORMAS);for(let i=saco.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[saco[i],saco[j]]=[saco[j],saco[i]]}}return saco.pop()}
+function nova(t){const m=FORMAS[t].map(l=>l.slice());return {t,m,x:Math.floor((COL-m[0].length)/2),y:t==='I'?-1:0}}
+function colide(p,dx,dy,m){m=m||p.m;for(let y=0;y<m.length;y++)for(let x=0;x<m[y].length;x++){if(!m[y][x])continue;const nx2=p.x+x+dx,ny=p.y+y+dy;if(nx2<0||nx2>=COL||ny>=LIN)return true;if(ny>=0&&B[ny][nx2])return true}return false}
+function girar(m){const n=m.length;return m.map((l,y)=>l.map((_,x)=>m[n-1-x][y]))}
+function fixar(){
+  for(let y=0;y<peca.m.length;y++)for(let x=0;x<peca.m[y].length;x++) if(peca.m[y][x]){const yy=peca.y+y;if(yy<0){fim=true;continue}B[yy][peca.x+x]=peca.t}
+  let n=0;for(let y=LIN-1;y>=0;y--) if(B[y].every(c=>c)){B.splice(y,1);B.unshift(Array(COL).fill(0));n++;y++}
+  if(n){pts+=[0,100,300,500,800][n]*nivel;linhas+=n;nivel=1+Math.floor(linhas/10)}
+  return n;
+}
+function proxima(){peca=prox||nova(sacola());prox=nova(sacola());if(colide(peca,0,0)) fim=true}
+function novo(){
+  B=Array.from({length:LIN},()=>Array(COL).fill(0));saco=[];pts=0;linhas=0;nivel=1;fim=false;pausado=false;acc=0;ultimo=performance.now();prox=null;
+  proxima();desenhar();
+}
+function mover(dx){if(fim||pausado)return;if(!colide(peca,dx,0)){peca.x+=dx;desenhar()}}
+function descer(){if(fim||pausado)return false;if(!colide(peca,0,1)){peca.y++;desenhar();return true}fixar();if(!fim)proxima();desenhar();return false}
+function rodar(){if(fim||pausado)return;const m=girar(peca.m);for(const k of [0,-1,1,-2,2]) if(!colide(peca,k,0,m)){peca.m=m;peca.x+=k;desenhar();return}}
+function queda(){if(fim||pausado)return;while(!colide(peca,0,1)){peca.y++;pts+=2}fixar();if(!fim)proxima();desenhar()}
+function bloco(c,x,y,cor,t){t=t||TAM;c.fillStyle=cor;c.fillRect(x*t,y*t,t,t);c.fillStyle='#ffffff30';c.fillRect(x*t,y*t,t,3);c.fillRect(x*t,y*t,3,t);c.fillStyle='#00000050';c.fillRect(x*t,y*t+t-3,t,3);c.fillRect(x*t+t-3,y*t,3,t)}
+function desenhar(){
+  cx.clearRect(0,0,200,400);
+  cx.strokeStyle='#ffffff10';for(let x=1;x<COL;x++){cx.beginPath();cx.moveTo(x*TAM,0);cx.lineTo(x*TAM,400);cx.stroke()}for(let y=1;y<LIN;y++){cx.beginPath();cx.moveTo(0,y*TAM);cx.lineTo(200,y*TAM);cx.stroke()}
+  for(let y=0;y<LIN;y++)for(let x=0;x<COL;x++) if(B[y][x]) bloco(cx,x,y,CORES[B[y][x]]);
+  if(peca&&!fim){
+    let g=0;while(!colide(peca,0,g+1)) g++;
+    for(let y=0;y<peca.m.length;y++)for(let x=0;x<peca.m[y].length;x++) if(peca.m[y][x]){
+      cx.fillStyle='#ffffff22';cx.fillRect((peca.x+x)*TAM,(peca.y+y+g)*TAM,TAM,TAM);
+      bloco(cx,peca.x+x,peca.y+y,CORES[peca.t])}
+  }
+  nx.clearRect(0,0,80,60);
+  if(prox){const t=16,ox=Math.floor((80-prox.m[0].length*t)/2),oy=Math.floor((60-prox.m.length*t)/2);
+    for(let y=0;y<prox.m.length;y++)for(let x=0;x<prox.m[y].length;x++) if(prox.m[y][x]){nx.fillStyle=CORES[prox.t];nx.fillRect(ox+x*t,oy+y*t,t-1,t-1)}}
+  document.getElementById('pts').textContent=pts;document.getElementById('lin').textContent=linhas;document.getElementById('niv').textContent=nivel;
+  const m=document.getElementById('msg');
+  if(fim){m.style.display='flex';m.innerHTML='Fim de jogo<br><span style="font-size:.9rem;font-weight:normal">'+pts+' pontos</span><br><span style="font-size:.8rem;font-weight:normal;margin-top:8px;display:block">Toque em Reiniciar</span>'}
+  else if(pausado){m.style.display='flex';m.textContent='Pausado'}
+  else m.style.display='none';
+  document.getElementById('btn-pausa').textContent=pausado?'Continuar':'Pausar';
+}
+function laco(t){
+  if(!fim&&!pausado){const vel=Math.max(90,800-(nivel-1)*70);acc+=t-ultimo;while(acc>=vel){acc-=vel;descer();if(fim)break}}
+  ultimo=t;requestAnimationFrame(laco);
+}
+function segurar(id,fn,primeira,rep){
+  const b=document.getElementById(id);let tm=null,iv=null;
+  const para=()=>{clearTimeout(tm);clearInterval(iv)};
+  const liga=e=>{e.preventDefault();para();fn();tm=setTimeout(()=>{iv=setInterval(fn,rep)},primeira)};
+  b.addEventListener('pointerdown',liga);['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,para));
+}
+segurar('b-esq',()=>mover(-1),200,70);segurar('b-dir',()=>mover(1),200,70);segurar('b-baixo',()=>{if(descer())pts+=1},150,50);
+document.getElementById('b-giro').addEventListener('pointerdown',e=>{e.preventDefault();rodar()});
+document.getElementById('b-queda').addEventListener('pointerdown',e=>{e.preventDefault();queda()});
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('btn-pausa').onclick=()=>{if(fim)return;pausado=!pausado;ultimo=performance.now();desenhar()};
+document.addEventListener('keydown',e=>{
+  const k=e.key;if(k==='ArrowLeft')mover(-1);else if(k==='ArrowRight')mover(1);else if(k==='ArrowDown'){if(descer())pts++}else if(k==='ArrowUp')rodar();else if(k===' '){e.preventDefault();queda()}
+});
+novo();requestAnimationFrame(laco);
+
+</script>
+</body>
+</html>

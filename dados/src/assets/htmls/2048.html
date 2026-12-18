@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="pt-BR">
+   <head>
+      <meta charset="UTF-8" />
+      <meta
+         name="viewport"
+         content="width=device-width, initial-scale=1.0, user-scalable=no"
+      />
+      <title>2048</title>
+      <style>
+         * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+         }
+         body {
+            font-family: "Clear Sans", Arial, sans-serif;
+            background-color: #121212;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 15px;
+            min-height: 100vh;
+            touch-action: manipulation;
+         }
+         .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 320px;
+            margin-bottom: 20px;
+         }
+         h1 {
+            font-size: 2.5rem;
+            color: #fff;
+            margin: 0;
+         }
+         .score-container {
+            background: #333;
+            padding: 5px 15px;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+         }
+         .score-title {
+            font-size: 0.8rem;
+            color: #aaa;
+            text-transform: uppercase;
+         }
+         .score-value {
+            font-size: 1.2rem;
+            color: #fff;
+         }
+
+         #grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 10px;
+            width: 100%;
+            max-width: 320px;
+            background: #333;
+            padding: 10px;
+            border-radius: 8px;
+            aspect-ratio: 1 / 1;
+            position: relative;
+         }
+         .cell {
+            background: #444;
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #121212;
+         }
+
+         /* Cores baseadas no valor (Tons adaptados para modo escuro) */
+         .val- {
+            background: #444;
+         }
+         .val-2 {
+            background: #eee4da;
+         }
+         .val-4 {
+            background: #ede0c8;
+         }
+         .val-8 {
+            background: #f2b179;
+            color: #fff;
+         }
+         .val-16 {
+            background: #f59563;
+            color: #fff;
+         }
+         .val-32 {
+            background: #f67c5f;
+            color: #fff;
+         }
+         .val-64 {
+            background: #f65e3b;
+            color: #fff;
+         }
+         .val-128 {
+            background: #edcf72;
+            color: #fff;
+            font-size: 1.4rem;
+         }
+         .val-256 {
+            background: #edcc61;
+            color: #fff;
+            font-size: 1.4rem;
+         }
+         .val-512 {
+            background: #edc850;
+            color: #fff;
+            font-size: 1.4rem;
+         }
+         .val-1024 {
+            background: #edc53f;
+            color: #fff;
+            font-size: 1.2rem;
+         }
+         .val-2048 {
+            background: #edc22e;
+            color: #fff;
+            font-size: 1.2rem;
+            box-shadow: 0 0 10px rgba(237, 194, 46, 0.5);
+         }
+         .val-super {
+            background: #3c3a32;
+            color: #fff;
+            font-size: 1.2rem;
+         }
+
+         .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 20px;
+            width: 100%;
+            max-width: 200px;
+         }
+         .btn-dir {
+            background: #555;
+            border: none;
+            color: white;
+            padding: 15px;
+            border-radius: 5px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+         }
+         .btn-dir:active {
+            background: #777;
+         }
+         .btn-up {
+            grid-column: 2;
+         }
+         .btn-left {
+            grid-column: 1;
+         }
+         .btn-down {
+            grid-column: 2;
+         }
+         .btn-right {
+            grid-column: 3;
+         }
+
+         .game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            display: none;
+         }
+         .game-over h2 {
+            margin-bottom: 15px;
+            font-size: 2rem;
+         }
+         .btn-restart {
+            background: #f67c5f;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1.2rem;
+            border-radius: 5px;
+            font-weight: bold;
+         }
+      </style>
+   </head>
+   <body>
+      <div class="header">
+         <h1>2048</h1>
+         <div class="score-container">
+            <div class="score-title">Score</div>
+            <div class="score-value" id="score">0</div>
+         </div>
+      </div>
+
+      <div id="grid">
+         <!-- 16 células geradas via JS -->
+         <div class="game-over" id="game-over">
+            <h2>Game Over!</h2>
+            <button class="btn-restart" onclick="initGame()">
+               Tentar Novamente
+            </button>
+         </div>
+      </div>
+
+      <div class="controls">
+         <button class="btn-dir btn-up" onclick="move('up')">W</button>
+         <button class="btn-dir btn-left" onclick="move('left')">A</button>
+         <button class="btn-dir btn-down" onclick="move('down')">S</button>
+         <button class="btn-dir btn-right" onclick="move('right')">D</button>
+      </div>
+
+      <script>
+         const gridElem = document.getElementById("grid");
+         const scoreElem = document.getElementById("score");
+         const gameOverElem = document.getElementById("game-over");
+
+         let board = [];
+         let score = 0;
+
+         function initGame() {
+            board = Array(4)
+               .fill(null)
+               .map(() => Array(4).fill(0));
+            score = 0;
+            scoreElem.innerText = score;
+            gameOverElem.style.display = "none";
+
+            // Limpa as células antigas se existirem
+            document.querySelectorAll(".cell").forEach((e) => e.remove());
+
+            // Cria a estrutura DOM das células
+            for (let i = 0; i < 16; i++) {
+               const cell = document.createElement("div");
+               cell.className = "cell val-";
+               cell.id = `c-${Math.floor(i / 4)}-${i % 4}`;
+               gridElem.appendChild(cell);
+            }
+
+            spawnTile();
+            spawnTile();
+            updateDOM();
+         }
+
+         function spawnTile() {
+            let emptyCells = [];
+            for (let r = 0; r < 4; r++) {
+               for (let c = 0; c < 4; c++) {
+                  if (board[r][c] === 0) emptyCells.push({ r, c });
+               }
+            }
+            if (emptyCells.length > 0) {
+               let pos =
+                  emptyCells[Math.floor(Math.random() * emptyCells.length)];
+               board[pos.r][pos.c] = Math.random() < 0.9 ? 2 : 4;
+            }
+         }
+
+         function updateDOM() {
+            for (let r = 0; r < 4; r++) {
+               for (let c = 0; c < 4; c++) {
+                  const cell = document.getElementById(`c-${r}-${c}`);
+                  const val = board[r][c];
+                  cell.className = `cell val-${val > 2048 ? "super" : val}`;
+                  cell.innerText = val > 0 ? val : "";
+               }
+            }
+         }
+
+         // Lógica de matriz principal
+         function slideAndMerge(row) {
+            // Filtra os zeros
+            let arr = row.filter((val) => val !== 0);
+            // Mescla vizinhos iguais
+            for (let i = 0; i < arr.length - 1; i++) {
+               if (arr[i] === arr[i + 1]) {
+                  arr[i] *= 2;
+                  score += arr[i];
+                  arr.splice(i + 1, 1);
+               }
+            }
+            // Preenche o resto com zeros
+            while (arr.length < 4) arr.push(0);
+            return arr;
+         }
+
+         function rotateBoard(matrix) {
+            let newMatrix = Array(4)
+               .fill(null)
+               .map(() => Array(4).fill(0));
+            for (let r = 0; r < 4; r++) {
+               for (let c = 0; c < 4; c++) {
+                  newMatrix[c][3 - r] = matrix[r][c];
+               }
+            }
+            return newMatrix;
+         }
+
+         function move(dir) {
+            let moved = false;
+            let tempBoard = board.map((row) => [...row]);
+
+            // Rotaciona a matriz para que todos os movimentos sejam calculados como "esquerda"
+            let rotations = { left: 0, down: 1, right: 2, up: 3 }[dir];
+
+            for (let i = 0; i < rotations; i++)
+               tempBoard = rotateBoard(tempBoard);
+
+            for (let r = 0; r < 4; r++) {
+               let originalRow = tempBoard[r].join(",");
+               tempBoard[r] = slideAndMerge(tempBoard[r]);
+               if (originalRow !== tempBoard[r].join(",")) moved = true;
+            }
+
+            for (let i = 0; i < (4 - rotations) % 4; i++)
+               tempBoard = rotateBoard(tempBoard);
+
+            if (moved) {
+               board = tempBoard;
+               scoreElem.innerText = score;
+               spawnTile();
+               updateDOM();
+               checkGameOver();
+            }
+         }
+
+         function checkGameOver() {
+            // Checa se tem célula vazia
+            for (let r = 0; r < 4; r++) {
+               for (let c = 0; c < 4; c++) {
+                  if (board[r][c] === 0) return;
+               }
+            }
+            // Checa movimentos adjacentes
+            for (let r = 0; r < 4; r++) {
+               for (let c = 0; c < 4; c++) {
+                  let val = board[r][c];
+                  if (
+                     (r < 3 && val === board[r + 1][c]) ||
+                     (c < 3 && val === board[r][c + 1])
+                  ) {
+                     return;
+                  }
+               }
+            }
+            gameOverElem.style.display = "flex";
+         }
+
+         initGame();
+      </script>
+   </body>
+</html>

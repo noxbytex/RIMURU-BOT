@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Xadrez</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--claro:#f0d9b5;--escuro:#b58863;--btn:#4a3b32;--sel:#769656;--campo:#303038}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px}
+button.ativo{background:#28a745}
+button:disabled{opacity:.45}
+#dif{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+#status.xeque{color:#ff7b7b}
+#tab{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;max-width:380px;aspect-ratio:1;border:4px solid var(--btn);box-shadow:0 5px 15px #0008;position:relative}
+.casa{display:flex;align-items:center;justify-content:center;position:relative;min-width:0;min-height:0;overflow:hidden;cursor:pointer}
+.clara{background:var(--claro)}.escura{background:var(--escuro)}
+.casa.sel{background:var(--sel)}
+.casa.ult::before{content:"";position:absolute;inset:0;background:#ffd54a66}
+.casa.rei-xeque{box-shadow:inset 0 0 12px 7px #ff2d2dcc}
+.casa.dest::after{content:"";width:30%;height:30%;background:#00000030;border-radius:50%;position:absolute}
+.casa.cap::after{content:"";inset:4%;border:4px solid #00000038;border-radius:50%;position:absolute;width:auto;height:auto;background:none}
+.coord{position:absolute;font-size:9px;font-weight:bold;opacity:.75;pointer-events:none}
+.coord.r{top:2px;left:3px}.coord.f{bottom:1px;right:3px}
+.clara .coord{color:#b58863}.escura .coord{color:#f0d9b5}
+.pc{width:90%;height:90%;position:absolute;left:5%;top:5%;z-index:1;pointer-events:none;filter:drop-shadow(0 1px 1px #0005)}
+.pc.w{--f:#fbfbfb;--s:#1b1b1b;--d:#1b1b1b}
+.pc.b{--f:#3a3a3a;--s:#000;--d:#e8e8e8}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#promo{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#promo.on{display:flex}
+#promo .box{background:#2a2a32;border-radius:12px;padding:16px;text-align:center}
+#promo .opc{display:flex;gap:10px;margin-top:10px}
+#promo .opc div{width:62px;height:62px;border-radius:8px;background:var(--claro);display:flex;align-items:center;justify-content:center;cursor:pointer}
+#promo .opc div{position:relative}#promo .opc .pc{width:88%;height:88%;left:6%;top:6%}
+</style>
+</head>
+<body>
+<h1>♟ Xadrez</h1>
+<div class="controles">
+  <button id="btn-modo" class="ativo">Jogar vs Bot: ON</button>
+  <button id="btn-lado">Jogar de: Brancas</button>
+</div>
+<div class="controles">
+  <button id="btn-desfazer">Desfazer</button>
+  <button id="btn-reiniciar">Reiniciar</button>
+</div>
+<div id="dif">
+  <label for="dificuldade">Dificuldade do robô:</label>
+  <select id="dificuldade">
+    <option value="facil">Fácil</option>
+    <option value="medio" selected>Médio</option>
+    <option value="dificil">Difícil</option>
+  </select>
+</div>
+<div id="status"></div>
+<div id="tab"></div>
+<div class="info">Roque • En passant • Promoção • Xeque-mate • Empate por afogamento, repetição, 50 lances e material insuficiente</div>
+
+<div id="promo"><div class="box"><b>Promover peão para:</b><div class="opc" id="promo-opc"></div></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="p1" viewBox="0 0 45 45"><g class="pp"><circle cx="22.5" cy="12.5" r="5.6"/><path d="M17.2 21.5c1.5 1.2 2.5 2.6 2.5 4.4-4 1.6-7 5.6-7 11.1h19.6c0-5.5-3-9.5-7-11.1 0-1.8 1-3.2 2.5-4.4-1.6-1.2-3.3-1.8-5.3-1.8s-3.7.6-5.3 1.8z"/><path d="M11 39h23v-3H11z"/></g></symbol>
+<symbol id="p2" viewBox="0 0 45 45"><g class="pp"><path d="M12 38.5h22v-3.8c0-9 2.5-14-1.5-19-2-2.5-5-4-8-4.8l-1-3.4-3.2 3.2c-1 .3-1.6 1.3-2.4 2.6-1.2 2.2-4.6 4.6-7 6.2-1.4 1-2.5 2.4-2.2 4.2.3 1.6 1.8 2.8 3.5 2.6 1.4-.2 2.6-1.2 3.7-2.2.8-.7 1.7-1.2 2.7-1.2-1.7 2.6-3.7 5.2-5.1 8-1.5 3.2-1 5.4-1 8.2z"/><circle cx="19.2" cy="15.6" r="1.25" style="fill:var(--d);stroke:none"/><path d="M27 15c2.5 2 4.2 5 4.5 9.5" style="fill:none;stroke:var(--d);stroke-width:1.2;opacity:.55"/></g></symbol>
+<symbol id="p3" viewBox="0 0 45 45"><g class="pp"><circle cx="22.5" cy="7.8" r="2.8"/><path d="M22.5 11c-5.5 3.6-9 8.5-9 13.3 0 2.6 1.4 4.6 3.4 5.9h11.2c2-1.3 3.4-3.3 3.4-5.9 0-4.8-3.5-9.7-9-13.3z"/><path d="M19 17.5l6.5 6.5" style="fill:none;stroke:var(--d);stroke-width:1.6"/><path d="M16 30.2h13l2 5.6H14z"/><path d="M11.5 39h22v-3.2h-22z"/></g></symbol>
+<symbol id="p4" viewBox="0 0 45 45"><g class="pp"><path d="M10.5 39h24v-4h-24z"/><path d="M13.5 35V20.5h18V35z"/><path d="M12 20.5l1.2-4h18.6l1.2 4z"/><path d="M12 16.5V8.5h4.2V11h3.6V8.5h5.4V11h3.6V8.5H33v8z"/></g></symbol>
+<symbol id="p5" viewBox="0 0 45 45"><g class="pp"><path d="M8.5 13.5L13.5 31.5h18l5-18-7.2 9-2.3-11.5-3.5 10.5-3.5-10.5-2.3 11.5z"/><path d="M13 31.5h19l1.5 4.5h-22z"/><path d="M10.5 39.5h24v-3.5h-24z"/><circle cx="8" cy="12.5" r="2.4"/><circle cx="14.7" cy="8.2" r="2.4"/><circle cx="22.5" cy="6.6" r="2.4"/><circle cx="30.3" cy="8.2" r="2.4"/><circle cx="37" cy="12.5" r="2.4"/></g></symbol>
+<symbol id="p6" viewBox="0 0 45 45"><g class="pp"><path d="M21 3.5h3V7h3.8v3H24v3.6h-3V10h-3.8V7H21z"/><path d="M22.5 14c-7.5 0-13 4.7-13 11 0 3.4 2.3 5.6 4.5 7h17c2.2-1.4 4.5-3.6 4.5-7 0-6.300-5.500-11-13-11z"/><path d="M12.500 32h20l1.500 4H11z"/><path d="M10 39.500h25v-3.500H10z"/><path d="M14.500 24.500c2.500-2.500 5-3.500 8-3.500s5.500 1 8 3.500" style="fill:none;stroke:var(--d);stroke-width:1.200;opacity:.55"/></g></symbol>
+</defs>
+</svg>
+<style>.pp{fill:var(--f);stroke:var(--s);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}</style>
+
+<script>
+// ===================== MOTOR DE XADREZ =====================
+// Peças: brancas 1..6 (P,N,B,R,Q,K), pretas 9..14. Casa = linha*8 + coluna (linha 0 = 8ª fileira).
+const W=0, B=1;
+const PV=[0,100,320,330,500,900,0];
+const bd=new Int8Array(64);
+let turn=W, castle=15, ep=-1, half=0, full=1;
+const kingSq=[60,4];
+const inb=(r,f)=>r>=0&&r<8&&f>=0&&f<8;
+const KN=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+const KG=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const DG=[[-1,-1],[-1,1],[1,-1],[1,1]], OR=[[-1,0],[1,0],[0,-1],[0,1]];
+const RM=new Array(64).fill(15); RM[60]=12; RM[63]=14; RM[56]=13; RM[4]=3; RM[7]=11; RM[0]=7;
+
+const PST=[null,
+[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]];
+const KEG=[-50,-40,-30,-20,-20,-30,-40,-50,-30,-20,-10,0,0,-10,-20,-30,-30,-10,20,30,30,20,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,20,30,30,20,-10,-30,-30,-30,0,0,0,0,-30,-30,-50,-30,-30,-30,-30,-30,-30,-50];
+
+function attacked(sq,by){
+  const r=sq>>3,f=sq&7;
+  const pr=by===W?r+1:r-1, pp=(by<<3)|1;
+  if(pr>=0&&pr<8){ if(f>0&&bd[pr*8+f-1]===pp) return true; if(f<7&&bd[pr*8+f+1]===pp) return true; }
+  const nn=(by<<3)|2;
+  for(let i=0;i<8;i++){const rr=r+KN[i][0],ff=f+KN[i][1]; if(inb(rr,ff)&&bd[rr*8+ff]===nn) return true;}
+  const kk=(by<<3)|6;
+  for(let i=0;i<8;i++){const rr=r+KG[i][0],ff=f+KG[i][1]; if(inb(rr,ff)&&bd[rr*8+ff]===kk) return true;}
+  const bb=(by<<3)|3, rk=(by<<3)|4, qq=(by<<3)|5;
+  for(let i=0;i<4;i++){let rr=r+DG[i][0],ff=f+DG[i][1]; while(inb(rr,ff)){const p=bd[rr*8+ff]; if(p){ if(p===bb||p===qq) return true; break;} rr+=DG[i][0]; ff+=DG[i][1];}}
+  for(let i=0;i<4;i++){let rr=r+OR[i][0],ff=f+OR[i][1]; while(inb(rr,ff)){const p=bd[rr*8+ff]; if(p){ if(p===rk||p===qq) return true; break;} rr+=OR[i][0]; ff+=OR[i][1];}}
+  return false;
+}
+const inCheck=()=>attacked(kingSq[turn],turn^1);
+
+function genPseudo(caps){
+  const out=[], s=turn, opp=s^1;
+  const dir=s===W?-1:1, startR=s===W?6:1, promoR=s===W?0:7;
+  for(let sq=0;sq<64;sq++){
+    const p=bd[sq]; if(!p||(p>>3)!==s) continue;
+    const t=p&7, r=sq>>3, f=sq&7;
+    if(t===1){
+      const r1=r+dir;
+      if(inb(r1,f)&&!bd[r1*8+f]){
+        if(r1===promoR){ for(const pr of [5,4,3,2]) out.push({f:sq,t:r1*8+f,p,c:0,pr,fl:0}); }
+        else if(!caps){
+          out.push({f:sq,t:r1*8+f,p,c:0,pr:0,fl:0});
+          if(r===startR&&!bd[(r+2*dir)*8+f]) out.push({f:sq,t:(r+2*dir)*8+f,p,c:0,pr:0,fl:4});
+        }
+      }
+      for(const df of [-1,1]){
+        const ff=f+df; if(!inb(r1,ff)) continue;
+        const to=r1*8+ff, q=bd[to];
+        if(q&&(q>>3)===opp){
+          if(r1===promoR){ for(const pr of [5,4,3,2]) out.push({f:sq,t:to,p,c:q,pr,fl:0}); }
+          else out.push({f:sq,t:to,p,c:q,pr:0,fl:0});
+        } else if(!q&&to===ep){
+          out.push({f:sq,t:to,p,c:(opp<<3)|1,pr:0,fl:1});
+        }
+      }
+    } else if(t===2||t===6){
+      const D=t===2?KN:KG;
+      for(let i=0;i<8;i++){
+        const rr=r+D[i][0],ff=f+D[i][1]; if(!inb(rr,ff)) continue;
+        const to=rr*8+ff,q=bd[to];
+        if(!q){ if(!caps) out.push({f:sq,t:to,p,c:0,pr:0,fl:0}); }
+        else if((q>>3)===opp) out.push({f:sq,t:to,p,c:q,pr:0,fl:0});
+      }
+      if(t===6&&!caps){
+        if(s===W&&sq===60){
+          if((castle&1)&&!bd[61]&&!bd[62]&&bd[63]===4&&!attacked(60,B)&&!attacked(61,B)&&!attacked(62,B)) out.push({f:60,t:62,p,c:0,pr:0,fl:2});
+          if((castle&2)&&!bd[59]&&!bd[58]&&!bd[57]&&bd[56]===4&&!attacked(60,B)&&!attacked(59,B)&&!attacked(58,B)) out.push({f:60,t:58,p,c:0,pr:0,fl:2});
+        } else if(s===B&&sq===4){
+          if((castle&4)&&!bd[5]&&!bd[6]&&bd[7]===12&&!attacked(4,W)&&!attacked(5,W)&&!attacked(6,W)) out.push({f:4,t:6,p,c:0,pr:0,fl:2});
+          if((castle&8)&&!bd[3]&&!bd[2]&&!bd[1]&&bd[0]===12&&!attacked(4,W)&&!attacked(3,W)&&!attacked(2,W)) out.push({f:4,t:2,p,c:0,pr:0,fl:2});
+        }
+      }
+    } else {
+      const dirs=t===3?DG:t===4?OR:DG.concat(OR);
+      for(let i=0;i<dirs.length;i++){
+        let rr=r+dirs[i][0],ff=f+dirs[i][1];
+        while(inb(rr,ff)){
+          const to=rr*8+ff,q=bd[to];
+          if(!q){ if(!caps) out.push({f:sq,t:to,p,c:0,pr:0,fl:0}); }
+          else { if((q>>3)===opp) out.push({f:sq,t:to,p,c:q,pr:0,fl:0}); break; }
+          rr+=dirs[i][0]; ff+=dirs[i][1];
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function make(m){
+  const u={castle,ep,half,full}, s=turn, p=m.p;
+  bd[m.f]=0;
+  if(m.fl&1) bd[m.t+(s===W?8:-8)]=0;
+  bd[m.t]=m.pr?((s<<3)|m.pr):p;
+  if(m.fl&2){
+    if(m.t===62){bd[63]=0;bd[61]=4;} else if(m.t===58){bd[56]=0;bd[59]=4;}
+    else if(m.t===6){bd[7]=0;bd[5]=12;} else if(m.t===2){bd[0]=0;bd[3]=12;}
+  }
+  if((p&7)===6) kingSq[s]=m.t;
+  castle&=RM[m.f]&RM[m.t];
+  ep=(m.fl&4)?((m.f+m.t)>>1):-1;
+  half=((p&7)===1||m.c)?0:half+1;
+  if(s===B) full++;
+  turn^=1;
+  return u;
+}
+function unmake(m,u){
+  turn^=1; const s=turn;
+  bd[m.f]=m.p;
+  if(m.fl&1){ bd[m.t]=0; bd[m.t+(s===W?8:-8)]=m.c; } else bd[m.t]=m.c;
+  if(m.fl&2){
+    if(m.t===62){bd[61]=0;bd[63]=4;} else if(m.t===58){bd[59]=0;bd[56]=4;}
+    else if(m.t===6){bd[5]=0;bd[7]=12;} else if(m.t===2){bd[3]=0;bd[0]=12;}
+  }
+  if((m.p&7)===6) kingSq[s]=m.f;
+  castle=u.castle; ep=u.ep; half=u.half; full=u.full;
+}
+function legalMoves(caps){
+  const res=[], s=turn, mv=genPseudo(caps);
+  for(let i=0;i<mv.length;i++){
+    const u=make(mv[i]);
+    if(!attacked(kingSq[s],s^1)) res.push(mv[i]);
+    unmake(mv[i],u);
+  }
+  return res;
+}
+function perft(d){
+  if(d===0) return 1;
+  const mv=legalMoves(false); if(d===1) return mv.length;
+  let n=0;
+  for(const m of mv){const u=make(m); n+=perft(d-1); unmake(m,u);}
+  return n;
+}
+function carregarFEN(fen){
+  const [pos,t,c,e,h,fm]=fen.split(' ');
+  bd.fill(0);
+  const map={p:1,n:2,b:3,r:4,q:5,k:6};
+  let r=0,f=0;
+  for(const ch of pos){
+    if(ch==='/'){r++;f=0;continue;}
+    if(/\d/.test(ch)){f+=+ch;continue;}
+    const lower=ch.toLowerCase(), col=ch===lower?B:W;
+    bd[r*8+f]=(col<<3)|map[lower];
+    if(lower==='k') kingSq[col]=r*8+f;
+    f++;
+  }
+  turn=t==='b'?B:W;
+  castle=0; if(c&&c!=='-'){ if(c.includes('K'))castle|=1; if(c.includes('Q'))castle|=2; if(c.includes('k'))castle|=4; if(c.includes('q'))castle|=8; }
+  ep=(e&&e!=='-')?((8-(+e[1]))*8+(e.charCodeAt(0)-97)):-1;
+  half=+h||0; full=+fm||1;
+}
+const FEN_INICIAL='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+// ---------- avaliação e busca ----------
+function evaluate(){
+  let sc=0, npm=0, bw=0, bb=0;
+  for(let sq=0;sq<64;sq++){
+    const p=bd[sq]; if(!p) continue;
+    const t=p&7, col=p>>3;
+    if(t>1&&t<6) npm+=PV[t];
+    if(t===3){ if(col===W) bw++; else bb++; }
+  }
+  const eg=npm<=2600;
+  for(let sq=0;sq<64;sq++){
+    const p=bd[sq]; if(!p) continue;
+    const t=p&7, col=p>>3, idx=col===W?sq:((7-(sq>>3))*8+(sq&7));
+    const tbl=(t===6&&eg)?KEG:PST[t];
+    const v=PV[t]+tbl[idx];
+    sc+=col===W?v:-v;
+  }
+  if(bw>=2) sc+=30; if(bb>=2) sc-=30;
+  return turn===W?sc:-sc;
+}
+const MATE=100000;
+let nodes=0, deadline=0;
+const ABORT={};
+function ordem(mv){
+  for(const m of mv){ m.o=(m.c?(PV[m.c&7]*10-PV[m.p&7]/10+1000):0)+(m.pr?PV[m.pr]:0); }
+  mv.sort((a,b)=>b.o-a.o);
+}
+function qsearch(alpha,beta,ply){
+  if((++nodes&2047)===0&&Date.now()>deadline) throw ABORT;
+  const stand=evaluate();
+  if(stand>=beta) return beta;
+  if(stand>alpha) alpha=stand;
+  if(ply>10) return stand;
+  const mv=genPseudo(true); ordem(mv);
+  const s=turn;
+  for(const m of mv){
+    const u=make(m);
+    if(attacked(kingSq[s],s^1)){ unmake(m,u); continue; }
+    const sc=-qsearch(-beta,-alpha,ply+1);
+    unmake(m,u);
+    if(sc>=beta) return beta;
+    if(sc>alpha) alpha=sc;
+  }
+  return alpha;
+}
+function negamax(depth,alpha,beta,ply){
+  if((++nodes&2047)===0&&Date.now()>deadline) throw ABORT;
+  if(half>=100) return 0;
+  const chk=inCheck();
+  if(chk&&ply<24) depth++;
+  if(depth<=0) return qsearch(alpha,beta,ply);
+  const mv=legalMoves(false);
+  if(!mv.length) return chk?-MATE+ply:0;
+  ordem(mv);
+  for(const m of mv){
+    const u=make(m);
+    const sc=-negamax(depth-1,-beta,-alpha,ply+1);
+    unmake(m,u);
+    if(sc>=beta) return beta;
+    if(sc>alpha) alpha=sc;
+  }
+  return alpha;
+}
+function pontuarRaiz(mv,depth,fullWindow){
+  const res=[]; let alpha=-MATE*2;
+  for(const m of mv){
+    const u=make(m);
+    const sc=-negamax(depth-1,-MATE*2,fullWindow?MATE*2:-alpha,1);
+    unmake(m,u);
+    res.push({m,sc});
+    if(!fullWindow&&sc>alpha) alpha=sc;
+  }
+  return res;
+}
+function escolherLance(dif){
+  const mv=legalMoves(false);
+  if(!mv.length) return null;
+  if(mv.length===1) return mv[0];
+  ordem(mv);
+  nodes=0;
+  if(dif==='facil'||dif==='medio'){
+    deadline=Date.now()+4000;
+    const depth=dif==='facil'?1:2, margem=dif==='facil'?200:15;
+    let res;
+    try{ res=pontuarRaiz(mv,depth,true); }catch(e){ if(e!==ABORT) throw e; return mv[Math.floor(Math.random()*mv.length)]; }
+    const best=Math.max(...res.map(x=>x.sc));
+    const bons=res.filter(x=>x.sc>=best-(best>MATE-100?0:margem)); // se achou mate, joga o mais rápido
+    return bons[Math.floor(Math.random()*bons.length)].m;
+  }
+  deadline=Date.now()+2300;
+  let melhor=mv[0], lista=mv;
+  for(let d=1;d<=5;d++){
+    try{
+      const res=pontuarRaiz(lista,d,false);
+      res.sort((a,b)=>b.sc-a.sc);
+      melhor=res[0].m; lista=res.map(x=>x.m);
+      if(res[0].sc>MATE-50) break;
+    }catch(e){ if(e!==ABORT) throw e; break; }
+  }
+  return melhor;
+}
+
+// ===================== INTERFACE =====================
+const el=document.getElementById('tab'), statusEl=document.getElementById('status');
+const btnModo=document.getElementById('btn-modo'), btnLado=document.getElementById('btn-lado');
+const btnDesf=document.getElementById('btn-desfazer'), btnReiniciar=document.getElementById('btn-reiniciar');
+const selDif=document.getElementById('dificuldade'), promoEl=document.getElementById('promo'), promoOpc=document.getElementById('promo-opc');
+let contraBot=true, ladoHumano=W, dif='medio', historico=[], chaves=[], sel=-1, movsSel=[], legais=[], ultimo=null, fim=null, pensando=false, versao=0;
+
+const chave=()=>Array.from(bd).join(',')+'|'+turn+'|'+castle+'|'+(ep>=0&&legais.some(m=>m.fl&1)?ep:-1);
+function pecaSvg(p){ return '<svg class="pc '+((p>>3)===W?'w':'b')+'" viewBox="0 0 45 45"><use href="#p'+(p&7)+'"/></svg>'; }
+const nomeLado=s=>s===W?'Brancas':'Pretas';
+function material(){
+  let n=0,minor=0,outros=0;
+  for(let i=0;i<64;i++){ const t=bd[i]&7; if(!t||t===6) continue; if(t===2||t===3) minor++; else outros++; }
+  return outros===0&&minor<=1;
+}
+function verificarFim(){
+  legais=legalMoves(false);
+  fim=null;
+  if(!legais.length){ fim=inCheck()?('Xeque-mate! '+nomeLado(turn^1)+' vencem 🏆'):'Empate por afogamento (rei sem lances)'; return; }
+  if(material()){ fim='Empate: material insuficiente'; return; }
+  if(half>=100){ fim='Empate pela regra dos 50 lances'; return; }
+  const k=chave(); chaves.push(k);
+  let rep=0; for(const x of chaves) if(x===k) rep++;
+  chaves.pop();
+  if(rep>=3) fim='Empate por repetição de posição';
+}
+function novoJogo(){
+  versao++; pensando=false;
+  carregarFEN(FEN_INICIAL);
+  historico=[]; chaves=[]; sel=-1; movsSel=[]; ultimo=null;
+  legais=legalMoves(false); chaves.push(chave()); fim=null;
+  fecharPromo();
+  render();
+  if(contraBot&&turn!==ladoHumano) agendarBot();
+}
+function jogar(m){
+  const u=make(m);
+  historico.push({m,u});
+  ultimo=m; sel=-1; movsSel=[];
+  legais=[]; verificarFim();
+  chaves.push(chave());
+  render();
+  if(!fim&&contraBot&&turn!==ladoHumano) agendarBot();
+}
+function agendarBot(){
+  pensando=true; render();
+  const v=++versao;
+  setTimeout(()=>{
+    if(v!==versao) return;
+    const m=escolherLance(dif);
+    if(v!==versao) return;
+    pensando=false;
+    if(m) jogar(m); else render();
+  },80);
+}
+function desfazer(){
+  if(pensando||!historico.length) return;
+  let n=contraBot?(turn===ladoHumano?2:1):1;
+  versao++;
+  while(n-->0&&historico.length){
+    const h=historico.pop(); unmake(h.m,h.u); chaves.pop();
+  }
+  ultimo=historico.length?historico[historico.length-1].m:null;
+  sel=-1; movsSel=[]; fecharPromo();
+  legais=legalMoves(false); fim=null;
+  render();
+  if(contraBot&&turn!==ladoHumano) agendarBot();
+}
+function abrirPromo(cands){
+  promoOpc.innerHTML='';
+  for(const pr of [5,4,3,2]){
+    const d=document.createElement('div');
+    d.innerHTML=pecaSvg((turn<<3)|pr);
+    d.onclick=()=>{ const m=cands.find(x=>x.pr===pr); fecharPromo(); jogar(m); };
+    promoOpc.appendChild(d);
+  }
+  promoEl.classList.add('on');
+}
+function fecharPromo(){ promoEl.classList.remove('on'); }
+function clicar(sq){
+  if(fim||pensando) return;
+  if(contraBot&&turn!==ladoHumano) return;
+  if(sel>=0){
+    const c=movsSel.filter(m=>m.t===sq);
+    if(c.length){ if(c.length>1) abrirPromo(c); else jogar(c[0]); return; }
+  }
+  const p=bd[sq];
+  if(p&&(p>>3)===turn){ sel=sq; movsSel=legais.filter(m=>m.f===sq); }
+  else { sel=-1; movsSel=[]; }
+  render();
+}
+function render(){
+  const flip=contraBot&&ladoHumano===B;
+  const chk=!fim&&inCheck();
+  el.innerHTML='';
+  for(let i=0;i<64;i++){
+    const dr=i>>3, dc=i&7;
+    const r=flip?7-dr:dr, f=flip?7-dc:dc, sq=r*8+f;
+    const d=document.createElement('div');
+    d.className='casa '+(((r+f)&1)?'escura':'clara');
+    if(sq===sel) d.classList.add('sel');
+    if(ultimo&&(sq===ultimo.f||sq===ultimo.t)) d.classList.add('ult');
+    if(chk&&sq===kingSq[turn]) d.classList.add('rei-xeque');
+    const alvo=movsSel.find(m=>m.t===sq);
+    if(alvo) d.classList.add(bd[sq]||alvo.fl&1?'cap':'dest');
+    if(dc===0){ const c=document.createElement('span'); c.className='coord r'; c.textContent=8-r; d.appendChild(c); }
+    if(dr===7){ const c=document.createElement('span'); c.className='coord f'; c.textContent='abcdefgh'[f]; d.appendChild(c); }
+    if(bd[sq]) d.insertAdjacentHTML('beforeend',pecaSvg(bd[sq]));
+    d.onclick=()=>clicar(sq);
+    el.appendChild(d);
+  }
+  let txt;
+  if(fim) txt=fim;
+  else if(pensando) txt='🤔 Robô pensando...';
+  else if(contraBot) txt=turn===ladoHumano?'Sua vez ('+nomeLado(turn)+')':'Vez do robô ('+nomeLado(turn)+')';
+  else txt='Vez das '+nomeLado(turn);
+  if(chk&&!fim) txt+=' — Xeque!';
+  statusEl.textContent=txt;
+  statusEl.className=(chk&&!fim)?'xeque':'';
+  btnModo.textContent='Jogar vs Bot: '+(contraBot?'ON':'OFF');
+  btnModo.classList.toggle('ativo',contraBot);
+  btnLado.textContent='Jogar de: '+nomeLado(ladoHumano);
+  btnLado.disabled=!contraBot;
+  document.getElementById('dif').style.display=contraBot?'flex':'none';
+  btnDesf.disabled=pensando||!historico.length;
+}
+btnModo.onclick=()=>{ contraBot=!contraBot; novoJogo(); };
+btnLado.onclick=()=>{ ladoHumano=ladoHumano===W?B:W; novoJogo(); };
+btnReiniciar.onclick=novoJogo;
+btnDesf.onclick=desfazer;
+selDif.onchange=()=>{ dif=selDif.value; };
+novoJogo();
+</script>
+</body>
+</html>

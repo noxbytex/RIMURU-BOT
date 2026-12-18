@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reversi</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#tab{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;width:100%;max-width:380px;aspect-ratio:1;background:#0b3d1f;padding:4px;border-radius:8px;box-shadow:0 5px 15px #0008}
+.c{background:#16803c;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;min-width:0;min-height:0;overflow:hidden}
+.c .pc{width:82%;height:82%;border-radius:50%;box-shadow:0 2px 4px #0008}
+.c .pc.n{background:radial-gradient(circle at 35% 30%,#555,#111)}
+.c .pc.b{background:radial-gradient(circle at 35% 30%,#fff,#cfcfcf)}
+.c.dest::after{content:"";width:22%;height:22%;border-radius:50%;background:#00000040;position:absolute}
+.c.ult{box-shadow:inset 0 0 0 3px #ffd54a}
+.placar{display:flex;gap:10px;margin-bottom:10px;width:100%;max-width:380px}
+.placar div{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--campo);font-weight:bold}
+.placar div.vez{outline:2px solid var(--acc)}
+.dotp{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:4px;border:1px solid #888}
+
+</style>
+</head>
+<body>
+<h1>Reversi</h1>
+<div class="controles"><button id="btn-modo" class="ativo">Jogar vs Bot: ON</button><button id="btn-lado">Você: Pretas</button></div>
+<div class="controles"><button id="btn-reiniciar">Reiniciar</button></div>
+<div class="linha" id="dif"><label for="dificuldade">Dificuldade do robô:</label><select id="dificuldade"><option value="facil">Fácil</option><option value="medio" selected>Médio</option><option value="dificil">Difícil</option></select></div>
+<div id="status"></div>
+<div class="placar"><div id="pp"></div><div id="pb"></div></div>
+<div id="tab"></div>
+<div class="info">Cerque as peças do adversário para virá-las. Quem tiver mais peças no final vence.</div>
+<script>
+
+// 1 = pretas (começam), 2 = brancas
+const N=8,DIRS=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const PESO=[[100,-20,10,5,5,10,-20,100],[-20,-50,-2,-2,-2,-2,-50,-20],[10,-2,1,1,1,1,-2,10],[5,-2,1,0,0,1,-2,5],[5,-2,1,0,0,1,-2,5],[10,-2,1,1,1,1,-2,10],[-20,-50,-2,-2,-2,-2,-50,-20],[100,-20,10,5,5,10,-20,100]];
+let T,vez,fim,contraBot=true,dif='medio',humano=1,versao=0,ultimo=null,pensando=false,movs=[];
+function novoTab(){const t=Array.from({length:N},()=>Array(N).fill(0));t[3][3]=2;t[4][4]=2;t[3][4]=1;t[4][3]=1;return t}
+function viradas(t,r,c,p){
+  const o=3-p,res=[];
+  for(const [dr,dc] of DIRS){
+    const tmp=[];let rr=r+dr,cc=c+dc;
+    while(rr>=0&&rr<N&&cc>=0&&cc<N&&t[rr][cc]===o){tmp.push([rr,cc]);rr+=dr;cc+=dc}
+    if(tmp.length&&rr>=0&&rr<N&&cc>=0&&cc<N&&t[rr][cc]===p) res.push(...tmp);
+  }
+  return res;
+}
+function legais(t,p){const l=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++) if(!t[r][c]){const v=viradas(t,r,c,p);if(v.length)l.push({r,c,v})}return l}
+function aplicar(t,m,p){t[m.r][m.c]=p;for(const [r,c] of m.v) t[r][c]=p}
+function copia(t){return t.map(l=>l.slice())}
+function contar(t){let a=0,b=0;for(const l of t)for(const x of l){if(x===1)a++;else if(x===2)b++}return [a,b]}
+function aval(t,p){
+  let s=0;for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(t[r][c]===p)s+=PESO[r][c];else if(t[r][c])s-=PESO[r][c]}
+  s+=(legais(t,p).length-legais(t,3-p).length)*5;
+  return s;
+}
+function busca(t,d,al,be,p,eu){
+  const ms=legais(t,p);
+  if(d===0) return aval(t,eu);
+  if(!ms.length){
+    if(!legais(t,3-p).length){const [a,b]=contar(t);const dif=(eu===1?a-b:b-a);return dif*1000}
+    return busca(t,d-1,al,be,3-p,eu);
+  }
+  if(p===eu){let m=-Infinity;for(const mv of ms){const n=copia(t);aplicar(n,mv,p);m=Math.max(m,busca(n,d-1,al,be,3-p,eu));al=Math.max(al,m);if(al>=be)break}return m}
+  let m=Infinity;for(const mv of ms){const n=copia(t);aplicar(n,mv,p);m=Math.min(m,busca(n,d-1,al,be,3-p,eu));be=Math.min(be,m);if(al>=be)break}return m;
+}
+function escolher(t,p,nivel){
+  const ms=legais(t,p);
+  if(nivel==='facil'){ // prefere pegar mais peças, com erros
+    if(Math.random()<0.4) return ms[Math.floor(Math.random()*ms.length)];
+    return ms.slice().sort((a,b)=>b.v.length-a.v.length)[0];
+  }
+  const prof=nivel==='medio'?3:5;
+  let melhor=null,bs=-Infinity;
+  for(const mv of ms){const n=copia(t);aplicar(n,mv,p);const s=busca(n,prof-1,-Infinity,Infinity,3-p,p);if(s>bs){bs=s;melhor=mv}}
+  return melhor;
+}
+const el=document.getElementById('tab'),st=document.getElementById('status');
+function novo(){versao++;T=novoTab();vez=1;fim=false;ultimo=null;pensando=false;proximo(true)}
+function proximo(inicio){
+  movs=legais(T,vez);
+  if(!movs.length){
+    if(!legais(T,3-vez).length){fim=true;render();return}
+    vez=3-vez;passou=true;movs=legais(T,vez);
+  } else passou=false;
+  render();
+  if(!fim&&contraBot&&vez!==humano) bot();
+}
+let passou=false;
+function jogar(r,c){
+  if(fim||pensando||(contraBot&&vez!==humano)) return;
+  const m=movs.find(x=>x.r===r&&x.c===c);if(!m) return;
+  aplicar(T,m,vez);ultimo=[r,c];vez=3-vez;proximo();
+}
+function bot(){
+  pensando=true;render();const v=++versao;
+  setTimeout(()=>{if(v!==versao)return;const m=escolher(T,vez,dif);pensando=false;aplicar(T,m,vez);ultimo=[m.r,m.c];vez=3-vez;proximo()},350);
+}
+const nome=p=>p===1?'Pretas':'Brancas';
+function render(){
+  el.innerHTML='';
+  const [a,b]=contar(T);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const d=document.createElement('div');d.className='c';
+    if(T[r][c]) d.innerHTML='<div class="pc '+(T[r][c]===1?'n':'b')+'"></div>';
+    if(!fim&&!pensando&&(!contraBot||vez===humano)&&movs.some(m=>m.r===r&&m.c===c)) d.classList.add('dest');
+    if(ultimo&&ultimo[0]===r&&ultimo[1]===c) d.classList.add('ult');
+    d.onclick=()=>jogar(r,c);el.appendChild(d);
+  }
+  document.getElementById('pp').innerHTML='<span class="dotp" style="background:#111"></span>Pretas: '+a;
+  document.getElementById('pb').innerHTML='<span class="dotp" style="background:#fff"></span>Brancas: '+b;
+  document.getElementById('pp').className=(!fim&&vez===1)?'vez':'';document.getElementById('pb').className=(!fim&&vez===2)?'vez':'';
+  let t;
+  if(fim) t=a===b?'Empate!':(a>b?'Pretas':'Brancas')+' venceram por '+Math.abs(a-b)+' peças';
+  else if(pensando) t='Robô pensando...';
+  else t='Vez das '+nome(vez)+(contraBot?(vez===humano?' (você)':' (robô)'):'')+(passou?' — o adversário não tinha jogada':'');
+  st.textContent=t;
+  document.getElementById('btn-modo').textContent='Jogar vs Bot: '+(contraBot?'ON':'OFF');
+  document.getElementById('btn-modo').classList.toggle('ativo',contraBot);
+  document.getElementById('btn-lado').textContent='Você: '+nome(humano);
+  document.getElementById('btn-lado').disabled=!contraBot;
+  document.getElementById('dif').style.display=contraBot?'flex':'none';
+}
+document.getElementById('btn-modo').onclick=()=>{contraBot=!contraBot;novo()};
+document.getElementById('btn-lado').onclick=()=>{humano=3-humano;novo()};
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('dificuldade').onchange=e=>{dif=e.target.value};
+novo();
+
+</script>
+</body>
+</html>

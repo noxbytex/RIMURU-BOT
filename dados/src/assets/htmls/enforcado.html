@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forca</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#forca{width:170px;height:190px;margin-bottom:6px}
+#forca *{stroke:#ddd;stroke-width:4;stroke-linecap:round;fill:none}
+#forca .corpo{stroke:#ffb340}
+#palavra{font-size:1.9rem;letter-spacing:6px;font-weight:bold;margin:8px 0;min-height:40px;text-align:center;word-break:break-all}
+#teclado{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:100%;max-width:380px;margin-top:8px}
+#teclado button{max-width:none;min-width:0;padding:11px 0;font-size:1rem}
+#teclado button.certa{background:#28a745}#teclado button.errada{background:#7a2a2a;opacity:.7}
+.dica{color:#aaa;font-size:.9rem;margin-bottom:4px}
+
+</style>
+</head>
+<body>
+<h1>Forca</h1>
+<div class="linha"><label for="cat">Tema:</label><select id="cat"></select><button id="btn-novo" style="flex:0 0 auto">Nova palavra</button></div>
+<div class="dica" id="dica"></div>
+<svg id="forca" viewBox="0 0 170 190"><path d="M20 180H110M45 180V15H120V35"/><circle class="corpo c1" cx="120" cy="52" r="17"/><path class="corpo c2" d="M120 69V122"/><path class="corpo c3" d="M120 80L98 105"/><path class="corpo c4" d="M120 80L142 105"/><path class="corpo c5" d="M120 122L100 156"/><path class="corpo c6" d="M120 122L140 156"/></svg>
+<div id="status"></div>
+<div id="palavra"></div>
+<div id="teclado"></div>
+<div class="controles" style="margin-top:12px"><button id="btn-dica">Dica (custa 1 erro)</button></div>
+<div class="info">Descubra a palavra escolhendo letras. Você pode errar até 6 vezes.</div>
+<script>
+
+const PAL={
+ 'Animais':['cachorro','gato','elefante','girafa','leopardo','cavalo','coelho','tartaruga','golfinho','pinguim','papagaio','jacaré','macaco','borboleta','tubarão','águia','camelo','esquilo'],
+ 'Frutas':['banana','laranja','morango','abacaxi','melancia','manga','goiaba','maracujá','framboesa','cereja','mamão','abacate','limão','pêssego','tangerina','jabuticaba'],
+ 'Países':['brasil','argentina','portugal','japão','canadá','egito','alemanha','austrália','méxico','noruega','colômbia','uruguai','espanha','tailândia','marrocos','paraguai'],
+ 'Profissões':['médico','professor','engenheiro','advogado','bombeiro','cozinheiro','arquiteto','jornalista','dentista','motorista','padeiro','carpinteiro','fotógrafo','veterinário','piloto','eletricista'],
+ 'Objetos':['computador','telefone','geladeira','guarda-chuva','relógio','cadeira','espelho','tesoura','mochila','ventilador','liquidificador','travesseiro','lanterna','chaveiro','violão','bicicleta'],
+ 'Comidas':['feijoada','brigadeiro','pizza','hambúrguer','lasanha','churrasco','pastel','coxinha','tapioca','panqueca','sorvete','macarrão','omelete','pão de queijo','sanduíche','salada']
+};
+let pal,cat,acertos,erros,usadas,fim,dicaUsada;
+const MAX=6;
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const selCat=document.getElementById('cat');
+selCat.innerHTML='<option value="*">Aleatório</option>'+Object.keys(PAL).map(k=>'<option>'+k+'</option>').join('');
+function novo(){
+  let c=selCat.value;if(c==='*') c=Object.keys(PAL)[Math.floor(Math.random()*Object.keys(PAL).length)];
+  cat=c;const lista=PAL[c];pal=lista[Math.floor(Math.random()*lista.length)];
+  usadas=new Set();erros=0;fim=false;render();
+}
+function letrasUnicas(){return new Set(norm(pal).replace(/[^a-z]/g,'').split(''))}
+function venceu(){for(const l of letrasUnicas()) if(!usadas.has(l)) return false;return true}
+function tentar(l){
+  if(fim||usadas.has(l)) return;
+  usadas.add(l);
+  if(!norm(pal).includes(l)) erros++;
+  checar();render();
+}
+function checar(){if(venceu()) fim='ganhou';else if(erros>=MAX) fim='perdeu'}
+function render(){
+  document.getElementById('dica').textContent='Tema: '+cat;
+  const out=[];
+  for(let i=0;i<pal.length;i++){
+    const ch=pal[i],n=norm(ch);
+    if(!/[a-z]/.test(n)) out.push(ch===' '?'\u00a0':ch);
+    else out.push(usadas.has(n)||fim==='perdeu'?ch.toUpperCase():'_');
+  }
+  document.getElementById('palavra').textContent=out.join(' ');
+  document.getElementById('status').textContent=fim==='ganhou'?'Você acertou!':fim==='perdeu'?'Você perdeu. A palavra era '+pal.toUpperCase():'Erros: '+erros+' de '+MAX;
+  for(let k=1;k<=6;k++) document.querySelector('#forca .c'+k).style.display=erros>=k?'':'none';
+  const t=document.getElementById('teclado');t.innerHTML='';
+  for(const l of 'abcdefghijklmnopqrstuvwxyz'){
+    const b=document.createElement('button');b.textContent=l.toUpperCase();
+    if(usadas.has(l)) {b.disabled=true;b.className=norm(pal).includes(l)?'certa':'errada'}
+    b.onclick=()=>tentar(l);t.appendChild(b);
+  }
+  document.getElementById('btn-dica').disabled=!!fim||erros>=MAX-1;
+}
+document.getElementById('btn-dica').onclick=()=>{
+  if(fim||erros>=MAX-1) return;
+  const f=[...letrasUnicas()].filter(l=>!usadas.has(l));
+  if(!f.length) return;
+  usadas.add(f[Math.floor(Math.random()*f.length)]);erros++;checar();render();
+};
+document.getElementById('btn-novo').onclick=novo;
+selCat.onchange=novo;
+novo();
+
+</script>
+</body>
+</html>

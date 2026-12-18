@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sinuca</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+canvas{display:block;width:100%;max-width:360px;border-radius:10px;touch-action:none;box-shadow:0 5px 15px #0008}
+.jog{display:flex;gap:8px;width:100%;max-width:360px;margin-bottom:8px}
+.jog>div{flex:1;background:var(--campo);border-radius:8px;padding:6px 8px;font-size:.82rem;font-weight:bold;min-height:52px}
+.jog>div.vez{outline:2px solid var(--acc)}
+.bols{display:flex;flex-wrap:wrap;gap:2px;margin-top:4px;min-height:14px}
+.bols i{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid #0006}
+#ctl{display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px;width:100%;max-width:360px;margin-top:10px}
+#ctl button{max-width:none;min-width:0;padding:14px 0}
+#pwr{width:100%;max-width:360px;margin-top:10px}
+#pwr input{width:100%}
+.lbl{font-size:.8rem;color:#bbb;display:flex;justify-content:space-between;max-width:360px;width:100%}
+
+</style>
+</head>
+<body>
+<h1>Sinuca</h1>
+<div class="controles"><button id="btn-modo" class="ativo">Jogar vs Bot: ON</button><button id="btn-reiniciar">Reiniciar</button></div>
+<div class="linha" id="dif"><label for="dificuldade">Dificuldade do robô:</label><select id="dificuldade"><option value="facil">Fácil</option><option value="medio" selected>Médio</option><option value="dificil">Difícil</option></select></div>
+<div class="jog"><div id="j1"></div><div id="j2"></div></div>
+<div id="status"></div>
+<canvas id="c" width="360" height="620"></canvas>
+<div id="pwr"><div class="lbl"><span>Força</span><span id="pv">50%</span></div><input type="range" id="pot" min="5" max="100" value="50"></div>
+<div id="ctl"><button id="b-esq">&#9664; Ajuste</button><button id="b-tacar" class="ativo">TACAR</button><button id="b-dir">Ajuste &#9654;</button></div>
+<div class="info">Arraste na mesa para mirar, ajuste a força e toque em TACAR. Sinuca de bolas numeradas: encaçape todas as suas bolas (lisas 1-7 ou listradas 9-15) e depois a bola 8.</div>
+<script>
+
+const W=360,H=620,X0=30,Y0=30,X1=330,Y1=590,BR=8.5,E=0.97,EW=0.82,MIDY=(Y0+Y1)/2;
+const POCKETS=[[X0,Y0],[X1,Y0],[X0,MIDY],[X1,MIDY],[X0,Y1],[X1,Y1]];
+const CAPT=[19,19,16,16,19,19];
+const COR=['#f8f8f0','#f2c500','#1e56c8','#d42a2a','#6a2c91','#f07d00','#1b8f3c','#7a1f1f','#151515','#f2c500','#1e56c8','#d42a2a','#6a2c91','#f07d00','#1b8f3c','#7a1f1f'];
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+function novoEstado(){return {x:new Float64Array(16),y:new Float64Array(16),vx:new Float64Array(16),vy:new Float64Array(16),on:new Uint8Array(16)}}
+function copiar(S){const T=novoEstado();T.x.set(S.x);T.y.set(S.y);T.vx.set(S.vx);T.vy.set(S.vy);T.on.set(S.on);return T}
+const grp=id=>id===8?'8':(id<8?'L':'T');
+const nomeGrupo=g=>g==='L'?'Lisas':g==='T'?'Listradas':'?';
+// ---------- física ----------
+function frame(S,R){
+  const SUB=4,h=1/SUB;
+  for(let s=0;s<SUB;s++){
+    for(let i=0;i<16;i++){
+      if(!S.on[i]) continue;
+      S.x[i]+=S.vx[i]*h;S.y[i]+=S.vy[i]*h;
+      for(let p=0;p<6;p++){
+        const dx=S.x[i]-POCKETS[p][0],dy=S.y[i]-POCKETS[p][1];
+        if(dx*dx+dy*dy<CAPT[p]*CAPT[p]){S.on[i]=0;S.vx[i]=0;S.vy[i]=0;R.potted.push(i);if(i===0)R.cue=true;break}
+      }
+      if(!S.on[i]) continue;
+      if(S.x[i]<X0+BR){S.x[i]=X0+BR;S.vx[i]=Math.abs(S.vx[i])*EW}
+      else if(S.x[i]>X1-BR){S.x[i]=X1-BR;S.vx[i]=-Math.abs(S.vx[i])*EW}
+      if(S.y[i]<Y0+BR){S.y[i]=Y0+BR;S.vy[i]=Math.abs(S.vy[i])*EW}
+      else if(S.y[i]>Y1-BR){S.y[i]=Y1-BR;S.vy[i]=-Math.abs(S.vy[i])*EW}
+    }
+    for(let i=0;i<15;i++){
+      if(!S.on[i]) continue;
+      for(let j=i+1;j<16;j++){
+        if(!S.on[j]) continue;
+        const dx=S.x[j]-S.x[i],dy=S.y[j]-S.y[i],d2=dx*dx+dy*dy,m=2*BR;
+        if(d2<m*m&&d2>1e-9){
+          const d=Math.sqrt(d2),nx=dx/d,ny=dy/d,ov=(m-d)/2;
+          S.x[i]-=nx*ov;S.y[i]-=ny*ov;S.x[j]+=nx*ov;S.y[j]+=ny*ov;
+          const rv=(S.vx[j]-S.vx[i])*nx+(S.vy[j]-S.vy[i])*ny;
+          if(rv<0){
+            const imp=-(1+E)*rv/2;
+            S.vx[i]-=imp*nx;S.vy[i]-=imp*ny;S.vx[j]+=imp*nx;S.vy[j]+=imp*ny;
+            if(R.first<0){if(i===0)R.first=j;else if(j===0)R.first=i}
+          }
+        }
+      }
+    }
+  }
+  let mov=false;
+  for(let i=0;i<16;i++){
+    if(!S.on[i]) continue;
+    const v=Math.hypot(S.vx[i],S.vy[i]);
+    if(v>0){
+      let nv=v*0.982-0.012;
+      if(nv<0.04) nv=0;
+      const k=nv/v;S.vx[i]*=k;S.vy[i]*=k;
+      if(nv>0) mov=true;
+    }
+  }
+  return mov;
+}
+function simular(S,ang,forca){
+  const T=copiar(S),R={potted:[],cue:false,first:-1};
+  const v=2+forca*20;T.vx[0]=Math.cos(ang)*v;T.vy[0]=Math.sin(ang)*v;
+  let f=0;while(frame(T,R)&&f<900) f++;
+  return {S:T,R,frames:f};
+}
+function disparar(S,ang,forca){const v=2+forca*20;S.vx[0]=Math.cos(ang)*v;S.vy[0]=Math.sin(ang)*v}
+// ---------- regras ----------
+function restantes(S,g){const r=[];for(let i=1;i<16;i++){if(i!==8&&S.on[i]&&grp(i)===g) r.push(i)}return r}
+function resolver(R,j,G,limpoAntes){
+  const g=G[j];let falta=null;
+  if(R.cue) falta='a bola branca foi encaçapada';
+  else if(R.first<0) falta='a bola branca não tocou em nenhuma bola';
+  else{
+    const f=R.first;
+    if(g===null){if(f===8) falta='a bola 8 foi atingida primeiro'}
+    else if(limpoAntes){if(f!==8) falta='era preciso acertar a bola 8'}
+    else if(grp(f)!==g) falta='a primeira bola atingida não era sua';
+  }
+  const pot=R.potted.filter(i=>i!==0);
+  if(pot.includes(8)){
+    const venceu=!falta&&g!==null&&limpoAntes;
+    return {fim:true,vencedor:venceu?j:3-j,falta,msg:venceu?'encaçapou a bola 8 e venceu':'encaçapou a bola 8 antes da hora'};
+  }
+  let gAtual=g,novoG=null;
+  if(g===null&&!falta){const p=pot[0];if(p!==undefined){gAtual=grp(p);novoG=gAtual}}
+  const meus=pot.filter(i=>gAtual&&grp(i)===gAtual);
+  return {fim:false,falta,continua:!falta&&meus.length>0,novoG,pot};
+}
+// ---------- estado do jogo ----------
+let S,G,vez,fase,emMao,contraBot=true,dif='medio',ang=-Math.PI/2,forca=0.5,msg='',versao=0,jogou=false,R=null,limpoAntes=false,acc=0,ultimo=0,mirandoBot=false,vencedor=0,tacas=0;
+function montar(){
+  S=novoEstado();
+  const ids=[];for(let i=1;i<16;i++) if(i!==8) ids.push(i);
+  let ok=false,ord;
+  while(!ok){
+    for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
+    ord=ids.slice();ord.splice(4,0,8);
+    ok=grp(ord[10])!==grp(ord[14])&&ord[10]!==8&&ord[14]!==8;
+  }
+  const sp=2*BR+0.15,lh=2*BR*0.866+0.15;
+  for(let k=0,n=0;k<5;k++)for(let i=0;i<=k;i++,n++){
+    const id=ord[n];S.x[id]=180+(i-k/2)*sp;S.y[id]=200-k*lh;S.on[id]=1;
+  }
+  S.x[0]=180;S.y[0]=470;S.on[0]=1;
+}
+function novo(){
+  versao++;montar();G={1:null,2:null};vez=1;fase='mira';emMao=false;ang=-Math.PI/2;forca=0.5;document.getElementById('pot').value=50;
+  msg='Quebra: '+quemJoga()+' começa';R=null;vencedor=0;tacas=0;acc=0;ultimo=performance.now();iniciarVez();render();
+}
+const ehBot=()=>contraBot&&vez===2;
+const quemJoga=()=>contraBot?(vez===1?'Você':'Robô'):'Jogador '+vez;
+function iniciarVez(){
+  if(fase==='fim') return;
+  fase=ehBot()?'bot':'mira';
+  if(emMao&&ehBot()){colocarBot()}
+  if(fase==='mira'&&!S.on[0]&&!emMao){emMao=true}
+  if(ehBot()) agendarBot();
+}
+function posLivre(x,y){
+  if(x<X0+BR||x>X1-BR||y<Y0+BR||y>Y1-BR) return false;
+  for(let i=1;i<16;i++) if(S.on[i]&&Math.hypot(S.x[i]-x,S.y[i]-y)<2*BR+1) return false;
+  return true;
+}
+function colocarBranca(x,y){
+  x=Math.max(X0+BR,Math.min(X1-BR,x));y=Math.max(Y0+BR,Math.min(Y1-BR,y));
+  if(!posLivre(x,y)) return false;
+  S.x[0]=x;S.y[0]=y;S.vx[0]=S.vy[0]=0;S.on[0]=1;return true;
+}
+function colocarBot(){
+  const cand=[[180,470],[180,430],[120,470],[240,470],[180,520],[100,400],[260,400]];
+  for(const [x,y] of cand) if(colocarBranca(x,y)){emMao=false;return}
+  for(let k=0;k<200;k++) if(colocarBranca(X0+20+Math.random()*(X1-X0-40),Y0+20+Math.random()*(Y1-Y0-40))){emMao=false;return}
+}
+function tacar(a,f){
+  if(fase!=='mira'&&fase!=='bot') return;
+  if(!S.on[0]) return;
+  emMao=false;
+  limpoAntes=G[vez]!==null&&restantes(S,G[vez]).length===0;
+  R={potted:[],cue:false,first:-1};
+  disparar(S,a,f);fase='rola';tacas++;msg='';render();
+}
+function fimDoTiro(){
+  const res=resolver(R,vez,G,limpoAntes);
+  const nomeV=quemJoga();
+  if(res.fim){
+    fase='fim';vencedor=res.vencedor;
+    const nv=contraBot?(vencedor===1?'Você':'O robô'):'Jogador '+vencedor;
+    msg=nv+' venceu! '+nomeV+' '+res.msg+(res.falta&&res.msg.includes('hora')?'':'')+'.';
+    render();return;
+  }
+  if(res.novoG){G[vez]=res.novoG;G[3-vez]=res.novoG==='L'?'T':'L';msg=nomeV+' ficou com as '+nomeGrupo(res.novoG).toLowerCase()+'. '}else msg='';
+  if(res.falta){
+    msg+='Falta: '+res.falta+'. ';
+    vez=3-vez;emMao=true;msg+=quemJoga()+' joga com bola na mão.';
+  } else if(res.continua){
+    msg+=nomeV+' encaçapou e joga de novo.';
+  } else {
+    vez=3-vez;msg+='Vez de '+quemJoga()+'.';
+  }
+  if(!S.on[0]&&!emMao) emMao=true;
+  if(emMao&&!S.on[0]&&!ehBot()){/* humano coloca */}
+  iniciarVez();render();
+}
+// ---------- IA do robô ----------
+const angDif=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
+function alvosLegais(S0,j,Gx){
+  const g=Gx[j],r=[];
+  if(g===null){for(let i=1;i<16;i++) if(i!==8&&S0.on[i]) r.push(i)}
+  else if(restantes(S0,g).length===0){if(S0.on[8]) r.push(8)}
+  else r.push(...restantes(S0,g));
+  return r;
+}
+function candidatos(S0,j,Gx,nivel){
+  const cands=[],cxx=S0.x[0],cyy=S0.y[0];
+  for(const t of alvosLegais(S0,j,Gx)){
+    for(const pk of POCKETS){
+      const ux=pk[0]-S0.x[t],uy=pk[1]-S0.y[t],dd=Math.hypot(ux,uy);
+      if(dd<1) continue;
+      const gx=S0.x[t]-ux/dd*2*BR,gy=S0.y[t]-uy/dd*2*BR;
+      const a=Math.atan2(gy-cyy,gx-cxx),d1=Math.hypot(gx-cxx,gy-cyy);
+      if(Math.abs(angDif(a,Math.atan2(uy,ux)))>1.3) continue;
+      for(const m of [0.8,1.1,1.5]){
+        const v0=Math.max(4,Math.min(22,0.03*(d1+dd)*m+3.5));
+        cands.push({ang:a,forca:(v0-2)/20});
+      }
+    }
+  }
+  const nAle=nivel==='dificil'?18:nivel==='medio'?10:6;
+  for(let k=0;k<nAle;k++) cands.push({ang:Math.random()*2*Math.PI,forca:0.25+Math.random()*0.5});
+  const max=nivel==='dificil'?140:nivel==='medio'?50:16;
+  if(cands.length>max){for(let i=cands.length-1;i>0;i--){const j2=Math.floor(Math.random()*(i+1));[cands[i],cands[j2]]=[cands[j2],cands[i]]}cands.length=max}
+  return cands;
+}
+function pontuar(S0,c,j,Gx){
+  const sim=simular(S0,c.ang,c.forca),Rr=sim.R;
+  const limpo=Gx[j]!==null&&restantes(S0,Gx[j]).length===0;
+  const res=resolver(Rr,j,Gx,limpo);
+  let s=0;
+  if(res.fim) return res.vencedor===j?100000:-100000;
+  if(res.falta) s-=400;
+  const g=res.novoG||Gx[j];
+  for(const p of res.pot){ if(g&&grp(p)===g) s+=200; else s-=150 }
+  if(res.continua) s+=80;
+  if(!res.falta){ // posição da branca: perto do centro e longe das bordas
+    const cxn=sim.S.x[0],cyn=sim.S.y[0];
+    s-=Math.hypot(cxn-180,cyn-310)/15;
+    // deixa o adversário com menos facilidade: pequena penalidade por bolas dele já encaçapadas feita acima
+  }
+  return s;
+}
+function botEscolher(j){
+  j=j||2;const cands=candidatos(S,j,G,dif);
+  let melhor=null,bs=-Infinity;
+  for(const c of cands){const s=pontuar(S,c,j,G)+Math.random()*3;if(s>bs){bs=s;melhor=c}}
+  if(!melhor) melhor={ang:Math.random()*2*Math.PI,forca:0.4};
+  const ruido=dif==='facil'?0.045:dif==='medio'?0.014:0.004;
+  const g=()=>(Math.random()+Math.random()+Math.random()-1.5)*0.8;
+  let a=melhor.ang+g()*ruido*3,f=Math.max(0.1,Math.min(1,melhor.forca*(1+g()*(dif==='facil'?0.25:0.05))));
+  if(dif==='facil'&&Math.random()<0.22){a=Math.random()*2*Math.PI;f=0.3+Math.random()*0.5}
+  return {ang:a,forca:f};
+}
+function agendarBot(){
+  const v=++versao;
+  setTimeout(()=>{
+    if(v!==versao||fase!=='bot') return;
+    const t=botEscolher();
+    ang=t.ang;forca=t.forca;mirandoBot=true;render();
+    setTimeout(()=>{if(v!==versao||fase!=='bot') return;mirandoBot=false;tacar(ang,forca)},800);
+  },450);
+}
+// ---------- desenho ----------
+function raio(S0,a){
+  const dx=Math.cos(a),dy=Math.sin(a),cxx=S0.x[0],cyy=S0.y[0];
+  let tmin=1e9,alvo=-1;
+  for(let i=1;i<16;i++){
+    if(!S0.on[i]) continue;
+    const ox=S0.x[i]-cxx,oy=S0.y[i]-cyy,b=ox*dx+oy*dy;
+    if(b<=0) continue;
+    const c=ox*ox+oy*oy-4*BR*BR,disc=b*b-c;
+    if(disc<0) continue;
+    const t=b-Math.sqrt(disc);
+    if(t>0&&t<tmin){tmin=t;alvo=i}
+  }
+  let tw=1e9;
+  if(dx>1e-9) tw=Math.min(tw,(X1-BR-cxx)/dx);else if(dx<-1e-9) tw=Math.min(tw,(X0+BR-cxx)/dx);
+  if(dy>1e-9) tw=Math.min(tw,(Y1-BR-cyy)/dy);else if(dy<-1e-9) tw=Math.min(tw,(Y0+BR-cyy)/dy);
+  if(tw<tmin){tmin=tw;alvo=-1}
+  return {t:tmin,alvo};
+}
+function bola(i,x,y,alpha){
+  cx.globalAlpha=alpha||1;
+  const g=cx.createRadialGradient(x-BR*0.35,y-BR*0.4,1,x,y,BR);
+  cx.beginPath();cx.arc(x,y,BR,0,7);
+  if(i>8){cx.fillStyle='#f4f4ee';cx.fill();cx.save();cx.clip();cx.fillStyle=COR[i];cx.fillRect(x-BR,y-BR*0.55,BR*2,BR*1.1);cx.restore()}
+  else{cx.fillStyle=COR[i];cx.fill()}
+  cx.beginPath();cx.arc(x,y,BR,0,7);g.addColorStop(0,'#ffffff90');g.addColorStop(0.45,'#ffffff00');g.addColorStop(1,'#00000055');cx.fillStyle=g;cx.fill();
+  if(i>0){cx.beginPath();cx.arc(x,y,BR*0.48,0,7);cx.fillStyle='#fff';cx.fill();cx.fillStyle='#111';cx.font='bold 7px Arial';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(i,x,y+0.5)}
+  cx.globalAlpha=1;
+}
+function mesa(){
+  cx.fillStyle='#5a3418';cx.fillRect(0,0,W,H);
+  cx.fillStyle='#3d220e';cx.fillRect(8,8,W-16,H-16);
+  cx.fillStyle='#0f6b3a';cx.fillRect(X0-12,Y0-12,X1-X0+24,Y1-Y0+24);
+  cx.fillStyle='#1b8a4c';cx.fillRect(X0,Y0,X1-X0,Y1-Y0);
+  cx.strokeStyle='#ffffff25';cx.lineWidth=1;cx.beginPath();cx.moveTo(X0,440);cx.lineTo(X1,440);cx.stroke();
+  cx.beginPath();cx.arc(180,440,3,0,7);cx.fillStyle='#ffffff30';cx.fill();
+  for(let p=0;p<6;p++){cx.beginPath();cx.arc(POCKETS[p][0],POCKETS[p][1],p===2||p===3?14:16,0,7);cx.fillStyle='#050505';cx.fill()}
+}
+function desenhar(){
+  mesa();
+  for(let i=15;i>=0;i--) if(S.on[i]&&i>0) bola(i,S.x[i],S.y[i]);
+  const humanoMira=fase==='mira'||(fase==='bot'&&mirandoBot);
+  if(S.on[0]){
+    if(humanoMira&&!emMao){
+      const r=raio(S,ang),ex=S.x[0]+Math.cos(ang)*r.t,ey=S.y[0]+Math.sin(ang)*r.t;
+      cx.setLineDash([5,5]);cx.strokeStyle='#ffffffcc';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(S.x[0]+Math.cos(ang)*BR,S.y[0]+Math.sin(ang)*BR);cx.lineTo(ex,ey);cx.stroke();cx.setLineDash([]);
+      cx.beginPath();cx.arc(ex,ey,BR,0,7);cx.strokeStyle='#ffffffaa';cx.stroke();
+      if(r.alvo>0){const tx=S.x[r.alvo]-ex,ty=S.y[r.alvo]-ey,d=Math.hypot(tx,ty)||1;cx.beginPath();cx.moveTo(S.x[r.alvo],S.y[r.alvo]);cx.lineTo(S.x[r.alvo]+tx/d*36,S.y[r.alvo]+ty/d*36);cx.strokeStyle='#ffd54a';cx.stroke()}
+      // taco
+      const rec=BR+6+forca*38,ux=Math.cos(ang),uy=Math.sin(ang);
+      const gr=cx.createLinearGradient(S.x[0]-ux*rec,S.y[0]-uy*rec,S.x[0]-ux*(rec+170),S.y[0]-uy*(rec+170));
+      gr.addColorStop(0,'#e8c98a');gr.addColorStop(0.7,'#9a6a35');gr.addColorStop(1,'#3b2412');
+      cx.strokeStyle=gr;cx.lineWidth=5;cx.lineCap='round';cx.beginPath();cx.moveTo(S.x[0]-ux*rec,S.y[0]-uy*rec);cx.lineTo(S.x[0]-ux*(rec+170),S.y[0]-uy*(rec+170));cx.stroke();cx.lineCap='butt';
+    }
+    bola(0,S.x[0],S.y[0],emMao?0.6:1);
+  }
+  if(emMao&&!S.on[0]){cx.fillStyle='#fff';cx.font='bold 13px Arial';cx.textAlign='center';cx.fillText('Toque na mesa para colocar a bola branca',W/2,H/2)}
+}
+function mini(j){
+  const g=G[j];let h='';
+  if(g){for(const i of restantes(S,g)) h+='<i style="background:'+(i>8?'linear-gradient(#f4f4ee 30%,'+COR[i]+' 30% 70%,#f4f4ee 70%)':COR[i])+'"></i>';
+    if(restantes(S,g).length===0) h+='<i style="background:#151515"></i>'}
+  return h;
+}
+function render(){
+  const n1=contraBot?'Você':'Jogador 1',n2=contraBot?'Robô':'Jogador 2';
+  document.getElementById('j1').innerHTML=n1+(G[1]?' - '+nomeGrupo(G[1]):'')+'<div class="bols">'+mini(1)+'</div>';
+  document.getElementById('j2').innerHTML=n2+(G[2]?' - '+nomeGrupo(G[2]):'')+'<div class="bols">'+mini(2)+'</div>';
+  document.getElementById('j1').className=(fase!=='fim'&&vez===1)?'vez':'';document.getElementById('j2').className=(fase!=='fim'&&vez===2)?'vez':'';
+  let t=msg;
+  if(fase==='mira') t=emMao?((msg?msg+' ':'')+'Toque na mesa para posicionar a bola branca.'):(msg||'Sua vez de jogar');
+  if(fase==='bot') t=(msg?msg+' ':'')+'Robô pensando...';
+  if(fase==='rola') t='Bolas em movimento...';
+  document.getElementById('status').textContent=t;
+  const hum=fase==='mira';
+  document.getElementById('b-tacar').disabled=!hum||emMao||!S.on[0];
+  document.getElementById('b-esq').disabled=!hum;document.getElementById('b-dir').disabled=!hum;document.getElementById('pot').disabled=!hum;
+  document.getElementById('btn-modo').textContent='Jogar vs Bot: '+(contraBot?'ON':'OFF');
+  document.getElementById('btn-modo').classList.toggle('ativo',contraBot);
+  document.getElementById('dif').style.display=contraBot?'flex':'none';
+  document.getElementById('pv').textContent=Math.round(forca*100)+'%';
+}
+function laco(t){
+  const dt=Math.min(100,t-ultimo);ultimo=t;
+  if(fase==='rola'){
+    acc+=dt;
+    while(acc>=16.67&&fase==='rola'){acc-=16.67;const mov=frame(S,R);if(!mov){fimDoTiro();break}}
+  } else acc=0;
+  desenhar();requestAnimationFrame(laco);
+}
+// ---------- entrada ----------
+function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
+function mirar(e){
+  if(fase!=='mira') return;
+  const [px,py]=pos(e);
+  if(emMao){if(e.type==='pointerdown'&&colocarBranca(px,py)){emMao=false;render()}return}
+  if(!S.on[0]) return;
+  const d=Math.hypot(px-S.x[0],py-S.y[0]);
+  if(d>6){ang=Math.atan2(py-S.y[0],px-S.x[0])}
+}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);mirar(e)});
+cv.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch') mirar(e)});
+document.getElementById('pot').addEventListener('input',e=>{forca=e.target.value/100;document.getElementById('pv').textContent=e.target.value+'%'});
+function seg(id,d){const b=document.getElementById(id);let iv=null,tm=null;const para=()=>{clearTimeout(tm);clearInterval(iv)};
+  const f=()=>{if(fase==='mira'&&!emMao) ang+=d};
+  b.addEventListener('pointerdown',e=>{e.preventDefault();para();f();tm=setTimeout(()=>{iv=setInterval(f,40)},250)});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,para))}
+seg('b-esq',-0.004);seg('b-dir',0.004);
+document.getElementById('b-tacar').onclick=()=>{if(fase==='mira'&&!emMao) tacar(ang,forca)};
+document.getElementById('btn-modo').onclick=()=>{contraBot=!contraBot;novo()};
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('dificuldade').onchange=e=>{dif=e.target.value};
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft') ang-=0.01;else if(e.key==='ArrowRight') ang+=0.01;else if(e.key==='Enter') document.getElementById('b-tacar').click()});
+novo();requestAnimationFrame(laco);
+
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-BR">
+   <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Jogo da Velha vs Bot</title>
+      <style>
+         /* Reajuste do Body para centralizar e não estourar a tela */
+         body {
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #121212;
+            color: #ffffff;
+            margin: 0;
+            padding: 10px;
+            min-height: 100vh;
+            box-sizing: border-box;
+         }
+
+         h1 {
+            font-size: 1.5rem;
+            margin-bottom: 15px;
+            margin-top: 0;
+         }
+
+         /* Tabuleiro responsivo */
+         .board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); /* Colunas flexíveis */
+            gap: 5px;
+            background-color: #444;
+            padding: 5px;
+            border-radius: 5px;
+            width: 100%;
+            max-width: 300px; /* Impede que fique gigante em telas grandes */
+            box-sizing: border-box;
+         }
+
+         /* Células que se adaptam ao tamanho do tabuleiro */
+         .cell {
+            width: 100%;
+            aspect-ratio: 1 / 1; /* Mantém as células perfeitamente quadradas */
+            background-color: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            /* Fonte responsiva: tamanho mínimo, ideal baseado na tela, máximo */
+            font-size: clamp(2rem, 12vw, 4rem); 
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            border-radius: 3px;
+         }
+
+         .cell:hover {
+            background-color: #333;
+         }
+
+         .cell.taken {
+            cursor: not-allowed;
+         }
+
+         /* Botão de restart ajustado */
+         button {
+            margin-top: 20px;
+            padding: 12px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-weight: bold;
+            width: 100%;
+            max-width: 300px;
+            transition: background-color 0.2s;
+         }
+
+         button:hover {
+            background-color: #0056b3;
+         }
+
+         #message {
+            margin-top: 15px;
+            font-size: 1.2rem;
+            height: 30px;
+            text-align: center;
+            font-weight: bold;
+         }
+      </style>
+   </head>
+   <body>
+      <h1>Jogo da Velha</h1>
+      <div class="board" id="board"></div>
+      <div id="message">Sua vez (X)</div>
+      
+      <!-- Botão adicionado/ajustado -->
+      <button onclick="resetGame()">🔄 Reiniciar Jogo</button>
+
+      <script>
+         const boardElement = document.getElementById("board");
+         const messageElement = document.getElementById("message");
+         let board = ["", "", "", "", "", "", "", "", ""];
+         let gameActive = true;
+
+         const winConditions = [
+            [0, 1, 2],
+            [3, 4, 5],
+            [6, 7, 8], // Linhas
+            [0, 3, 6],
+            [1, 4, 7],
+            [2, 5, 8], // Colunas
+            [0, 4, 8],
+            [2, 4, 6], // Diagonais
+         ];
+
+         function createBoard() {
+            boardElement.innerHTML = "";
+            for (let i = 0; i < 9; i++) {
+               const cell = document.createElement("div");
+               cell.classList.add("cell");
+               cell.addEventListener("click", () => handleCellClick(i, cell));
+               boardElement.appendChild(cell);
+            }
+         }
+
+         function handleCellClick(index, cellElement) {
+            if (board[index] !== "" || !gameActive) return;
+
+            makeMove(index, "X", cellElement);
+
+            if (gameActive) {
+               messageElement.innerText = "Vez do Bot (O)...";
+               // Pequeno delay para parecer que o bot está "pensando" e evitar cliques acidentais
+               setTimeout(botMove, 400);
+            }
+         }
+
+         function makeMove(index, player, cellElement = null) {
+            board[index] = player;
+            const targetCell = cellElement || boardElement.children[index];
+            targetCell.innerText = player;
+            targetCell.classList.add("taken");
+
+            if (checkWin(player)) {
+               messageElement.innerText = player === "X" ? "Você Venceu! 🎉" : "Bot Venceu! 🤖";
+               gameActive = false;
+            } else if (!board.includes("")) {
+               messageElement.innerText = "Empate! 🤝";
+               gameActive = false;
+            } else {
+               messageElement.innerText =
+                  player === "X" ? "Vez do Bot (O)" : "Sua vez (X)";
+            }
+         }
+
+         function botMove() {
+            if (!gameActive) return;
+
+            const emptyCells = board
+               .map((val, idx) => (val === "" ? idx : null))
+               .filter((val) => val !== null);
+            if (emptyCells.length === 0) return;
+
+            // Lógica do Bot: 1. Tenta vencer, 2. Bloqueia X, 3. Pega o centro, 4. Aleatório
+            let move = findBestMove("O") ?? findBestMove("X");
+
+            if (move === null) {
+               if (board[4] === "") {
+                  move = 4; // Centro
+               } else {
+                  move =
+                     emptyCells[Math.floor(Math.random() * emptyCells.length)]; // Aleatório
+               }
+            }
+
+            makeMove(move, "O");
+         }
+
+         // Função que procura se falta 1 movimento para fechar uma linha, coluna ou diagonal
+         function findBestMove(player) {
+            for (let i = 0; i < winConditions.length; i++) {
+               const [a, b, c] = winConditions[i];
+               const vals = [board[a], board[b], board[c]];
+               if (
+                  vals.filter((v) => v === player).length === 2 &&
+                  vals.includes("")
+               ) {
+                  return [a, b, c][vals.indexOf("")];
+               }
+            }
+            return null;
+         }
+
+         function checkWin(player) {
+            return winConditions.some((condition) => {
+               return condition.every((index) => board[index] === player);
+            });
+         }
+
+         function resetGame() {
+            board = ["", "", "", "", "", "", "", "", ""];
+            gameActive = true;
+            messageElement.innerText = "Sua vez (X)";
+            createBoard();
+         }
+
+         createBoard();
+      </script>
+   </body>
+</html>

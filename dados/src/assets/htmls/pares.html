@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jogo da Memória</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#tab{display:grid;gap:6px;width:100%;max-width:380px}
+.cartao{aspect-ratio:1;perspective:600px;cursor:pointer;min-width:0}
+.cartao .in{position:relative;width:100%;height:100%;transition:transform .35s;transform-style:preserve-3d}
+.cartao.v .in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:8px;backface-visibility:hidden;-webkit-backface-visibility:hidden;font-size:clamp(18px,8vw,34px)}
+.frente{background:linear-gradient(135deg,#5b3f28,#7c5a3c);box-shadow:0 3px 0 #2b1b10;font-size:clamp(16px,6vw,26px);color:#ffb340}
+.verso{background:#f0d9b5;transform:rotateY(180deg)}
+.cartao.ok .verso{background:#9ad99f}
+.placar{display:flex;gap:10px;margin-bottom:10px;width:100%;max-width:380px}
+.placar div{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--campo);font-weight:bold;font-size:.9rem}
+.placar div.vez{outline:2px solid var(--acc)}
+
+</style>
+</head>
+<body>
+<h1>Jogo da Memória</h1>
+<div class="controles"><button id="btn-modo">1 Jogador</button><button id="btn-reiniciar">Reiniciar</button></div>
+<div class="linha"><label for="tam">Tamanho:</label><select id="tam"><option value="4x4">4 x 4 (fácil)</option><option value="4x5" selected>4 x 5 (médio)</option><option value="6x6">6 x 6 (difícil)</option></select></div>
+<div id="status"></div>
+<div class="placar" id="placar"></div>
+<div id="tab"></div>
+<div class="info">Vire duas cartas por vez e encontre todos os pares.</div>
+<script>
+
+const SIMB=['🐶','🐱','🦊','🐼','🐸','🐵','🦁','🐯','🐮','🐷','🐰','🐨','🐙','🦋','🐢','🐬','🦉','🐝'];
+let linhas=4,colunas=5,cartas=[],abertas=[],trava=false,achados=0,tent=0,jog=1,dois=false,pts=[0,0],inicio=0,fim=false;
+const el=document.getElementById('tab');
+function embaralhar(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function novo(){
+  [linhas,colunas]=document.getElementById('tam').value.split('x').map(Number);
+  const pares=linhas*colunas/2;
+  const s=embaralhar(SIMB.slice()).slice(0,pares);
+  cartas=embaralhar(s.concat(s)).map((v,i)=>({v,i,aberta:false,ok:false}));
+  abertas=[];trava=false;achados=0;tent=0;jog=1;pts=[0,0];inicio=0;fim=false;render();
+}
+function virar(i){
+  const c=cartas[i];
+  if(trava||c.aberta||c.ok||fim) return;
+  if(!inicio) inicio=Date.now();
+  c.aberta=true;abertas.push(i);render();
+  if(abertas.length===2){
+    tent++;trava=true;
+    const [a,b]=abertas;
+    if(cartas[a].v===cartas[b].v){
+      setTimeout(()=>{cartas[a].ok=cartas[b].ok=true;achados++;pts[jog-1]++;abertas=[];trava=false;
+        if(achados===cartas.length/2) fim=true;render()},450);
+    } else {
+      setTimeout(()=>{cartas[a].aberta=cartas[b].aberta=false;abertas=[];trava=false;if(dois)jog=jog===1?2:1;render()},900);
+    }
+  } else render();
+}
+function render(){
+  el.style.gridTemplateColumns='repeat('+colunas+',1fr)';
+  el.innerHTML='';
+  cartas.forEach(c=>{
+    const d=document.createElement('div');d.className='cartao'+((c.aberta||c.ok)?' v':'')+(c.ok?' ok':'');
+    d.innerHTML='<div class="in"><div class="face frente">?</div><div class="face verso">'+c.v+'</div></div>';
+    d.onclick=()=>virar(c.i);el.appendChild(d);
+  });
+  const pl=document.getElementById('placar');
+  if(dois) pl.innerHTML='<div class="'+(!fim&&jog===1?'vez':'')+'">Jogador 1: '+pts[0]+'</div><div class="'+(!fim&&jog===2?'vez':'')+'">Jogador 2: '+pts[1]+'</div>';
+  else pl.innerHTML='<div>Tentativas: '+tent+'</div><div>Pares: '+achados+'/'+(cartas.length/2)+'</div>';
+  let t;
+  if(fim){
+    if(dois) t=pts[0]===pts[1]?'Empate!':'Jogador '+(pts[0]>pts[1]?1:2)+' venceu!';
+    else {const s=Math.floor((Date.now()-inicio)/1000);t='Parabéns! '+tent+' tentativas em '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+  } else t=dois?'Vez do Jogador '+jog:'Encontre os pares';
+  document.getElementById('status').textContent=t;
+  document.getElementById('btn-modo').textContent=dois?'2 Jogadores':'1 Jogador';
+}
+document.getElementById('btn-modo').onclick=()=>{dois=!dois;novo()};
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('tam').onchange=novo;
+novo();
+
+</script>
+</body>
+</html>

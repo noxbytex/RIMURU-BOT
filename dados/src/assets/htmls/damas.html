@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jogo de Damas - Regra Brasileira</title>
+<meta name="claude:search" content="Jogo de damas brasileiro para jogar contra um robô ou com um amigo. Tem capturas obrigatórias, lei da maioria, damas voadoras e três níveis de dificuldade. Também conhecido como checkers.">
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--claro:#f0d9b5;--escuro:#b58863;--btn:#4a3b32;--sel:#769656;--campo:#303038}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation}
+h1{margin-bottom:12px;font-size:1.5rem}
+.controles{display:flex;gap:10px;margin-bottom:12px;width:100%;justify-content:center}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:160px}
+button.ativo{background:#28a745}
+#dif{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+#status{font-size:1rem;font-weight:bold;margin-bottom:12px;text-align:center;min-height:24px}
+#tab{display:grid;grid-template-columns:repeat(8,1fr);width:100%;max-width:380px;aspect-ratio:1;border:4px solid var(--btn);box-shadow:0 5px 15px #0008}
+.casa{display:flex;align-items:center;justify-content:center;position:relative;min-width:0}
+.clara{background:var(--claro)}.escura{background:var(--escuro)}
+.casa.sel{background:var(--sel)}
+.casa.ult{box-shadow:inset 0 0 0 3px #ffd54a99}
+.casa.dest::after{content:"";width:30%;height:30%;background:#00ff0077;border-radius:50%;position:absolute}
+.peca{width:80%;height:80%;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 2px 4px #ffffff4d,inset 0 -2px 4px #0008,0 2px 4px #0006}
+.vermelha{background:#d93838;border:2px solid #991b1b}
+.preta{background:#262626;border:2px solid #000}
+.dama::after{content:"👑";font-size:clamp(10px,4vw,20px)}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center}
+</style>
+</head>
+<body>
+<h1>Damas (Regra BR)</h1>
+<div class="controles">
+  <button id="btn-modo" class="ativo">Jogar vs Bot: ON</button>
+  <button id="btn-reiniciar">Reiniciar</button>
+</div>
+<div id="dif">
+  <label for="dificuldade">Dificuldade do robô:</label>
+  <select id="dificuldade">
+    <option value="facil">Fácil</option>
+    <option value="medio">Médio</option>
+    <option value="dificil" selected>Difícil</option>
+  </select>
+</div>
+<div id="status"></div>
+<div id="tab"></div>
+<div class="info">Captura obrigatória • Lei da maioria • Damas voadoras • Peão captura para trás</div>
+
+<script>
+const PROF = {facil:0, medio:2, dificil:5};
+const DIRS = [[-1,-1],[-1,1],[1,-1],[1,1]];
+const el = document.getElementById("tab");
+const statusEl = document.getElementById("status");
+const btnModo = document.getElementById("btn-modo");
+const selDif = document.getElementById("dificuldade");
+
+let T, vez, sel, prefixo, movsAtuais, ativo, contraBot, dif, pensando, versao, semProgresso, ultimo;
+contraBot = true; dif = "dificil"; versao = 0;
+
+const dentro = (r,c) => r>=0 && r<8 && c>=0 && c<8;
+const adv = cor => cor === "preta" ? "vermelha" : "preta";
+const copiar = t => t.map(l => l.map(p => p ? {...p} : null));
+
+function novoTabuleiro(){
+  const t = Array.from({length:8}, () => Array(8).fill(null));
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    if((r+c)%2){
+      if(r<3) t[r][c] = {cor:"preta", dama:false};
+      else if(r>4) t[r][c] = {cor:"vermelha", dama:false};
+    }
+  }
+  return t;
+}
+
+/* ---------- Geração de movimentos ---------- */
+
+// Todas as sequências de captura possíveis a partir de (r0,c0).
+// As peças capturadas só saem do tabuleiro no fim e não podem ser capturadas 2x.
+function sequenciasCaptura(t, r0, c0){
+  const peca = t[r0][c0];
+  const saida = [];
+  t[r0][c0] = null; // a peça que se move não bloqueia o próprio caminho
+
+  function dfs(r, c, path, caps){
+    let achou = false;
+    for(const [dr,dc] of DIRS){
+      let nr = r+dr, nc = c+dc;
+      if(peca.dama) while(dentro(nr,nc) && !t[nr][nc]){ nr += dr; nc += dc; }
+      if(!dentro(nr,nc)) continue;
+      const alvo = t[nr][nc];
+      if(!alvo || alvo.cor === peca.cor) continue;
+      if(caps.some(k => k.r === nr && k.c === nc)) continue;
+      // casas de pouso depois da peça capturada
+      let lr = nr+dr, lc = nc+dc;
+      while(dentro(lr,lc) && !t[lr][lc]){
+        achou = true;
+        dfs(lr, lc, [...path, {r:lr,c:lc}], [...caps, {r:nr,c:nc}]);
+        if(!peca.dama) break;
+        lr += dr; lc += dc;
+      }
+    }
+    if(!achou && caps.length) saida.push({de:{r:r0,c:c0}, path, caps});
+  }
+
+  dfs(r0, c0, [], []);
+  t[r0][c0] = peca;
+  return saida;
+}
+
+function movimentosSimples(t, r, c){
+  const p = t[r][c], res = [];
+  if(p.dama){
+    for(const [dr,dc] of DIRS){
+      let nr = r+dr, nc = c+dc;
+      while(dentro(nr,nc) && !t[nr][nc]){
+        res.push({de:{r,c}, path:[{r:nr,c:nc}], caps:[]});
+        nr += dr; nc += dc;
+      }
+    }
+  } else {
+    const dr = p.cor === "vermelha" ? -1 : 1;
+    for(const dc of [-1,1]){
+      const nr = r+dr, nc = c+dc;
+      if(dentro(nr,nc) && !t[nr][nc]) res.push({de:{r,c}, path:[{r:nr,c:nc}], caps:[]});
+    }
+  }
+  return res;
+}
+
+// Lei da maioria: se houver captura, só valem as sequências com mais peças.
+function todosMovimentos(t, cor){
+  let capturas = [], simples = [];
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    if(t[r][c]?.cor !== cor) continue;
+    capturas.push(...sequenciasCaptura(t,r,c));
+    simples.push(...movimentosSimples(t,r,c));
+  }
+  if(capturas.length){
+    const max = Math.max(...capturas.map(m => m.caps.length));
+    return capturas.filter(m => m.caps.length === max);
+  }
+  return simples;
+}
+
+function aplicar(t, m){
+  const p = t[m.de.r][m.de.c];
+  const fim = m.path[m.path.length-1];
+  t[m.de.r][m.de.c] = null;
+  for(const k of m.caps) t[k.r][k.c] = null;
+  t[fim.r][fim.c] = p;
+  // só promove se terminar a jogada na última linha
+  if(!p.dama && ((p.cor==="vermelha" && fim.r===0) || (p.cor==="preta" && fim.r===7))) p.dama = true;
+}
+
+/* ---------- Fluxo do jogo ---------- */
+
+function iniciar(){
+  versao++;
+  T = novoTabuleiro();
+  vez = "vermelha"; sel = null; prefixo = []; movsAtuais = [];
+  ativo = true; pensando = false; semProgresso = 0; ultimo = [];
+  render();
+}
+
+function finalizar(m){
+  const peca = T[m.de.r][m.de.c];
+  const eraPeao = !peca.dama;
+  aplicar(T, m);
+  semProgresso = (m.caps.length || eraPeao) ? 0 : semProgresso + 1;
+  ultimo = [m.de, ...m.path];
+  sel = null; prefixo = []; movsAtuais = [];
+  vez = adv(vez);
+  pensando = false;
+
+  const prox = todosMovimentos(T, vez);
+  if(!prox.length){
+    ativo = false;
+    render();
+    statusEl.style.color = "#00ff00";
+    statusEl.textContent = vez === "preta" ? "🏆 VERMELHAS VENCERAM!" : "🏆 PRETAS VENCERAM!";
+    return;
+  }
+  if(semProgresso >= 40){
+    ativo = false;
+    render();
+    statusEl.style.color = "#ffd54a";
+    statusEl.textContent = "🤝 EMPATE (20 lances só de damas sem captura)";
+    return;
+  }
+  render();
+  if(contraBot && vez === "preta") agendarBot();
+}
+
+function clicar(r, c){
+  if(!ativo || pensando || (contraBot && vez === "preta")) return;
+  const todos = todosMovimentos(T, vez);
+  const p = T[r][c];
+
+  // escolher / trocar de peça (só antes de começar o caminho)
+  if(p && p.cor === vez && prefixo.length === 0){
+    const dela = todos.filter(m => m.de.r === r && m.de.c === c);
+    if(dela.length){ sel = {r,c}; movsAtuais = dela; }
+    else { sel = null; movsAtuais = []; }
+    render();
+    return;
+  }
+  if(!sel) return;
+
+  const k = prefixo.length;
+  const cands = movsAtuais.filter(m =>
+    prefixo.every((q,i) => m.path[i].r === q.r && m.path[i].c === q.c) &&
+    m.path[k] && m.path[k].r === r && m.path[k].c === c);
+
+  if(!cands.length){
+    if(prefixo.length === 0){ sel = null; movsAtuais = []; render(); }
+    return;
+  }
+  prefixo.push({r,c});
+  const completo = cands.find(m => m.path.length === prefixo.length);
+  if(completo) finalizar(completo);
+  else render();
+}
+
+/* ---------- Interface ---------- */
+
+function destinos(){
+  if(!sel) return [];
+  const k = prefixo.length;
+  const set = new Map();
+  for(const m of movsAtuais){
+    if(!prefixo.every((q,i) => m.path[i].r === q.r && m.path[i].c === q.c)) continue;
+    const q = m.path[k];
+    if(q) set.set(q.r+","+q.c, q);
+  }
+  return [...set.values()];
+}
+
+function render(){
+  el.innerHTML = "";
+  const dest = destinos();
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const casa = document.createElement("div");
+    casa.className = "casa " + ((r+c)%2 === 0 ? "clara" : "escura");
+    if(sel && sel.r === r && sel.c === c) casa.classList.add("sel");
+    if(prefixo.some(q => q.r === r && q.c === c)) casa.classList.add("sel");
+    if(dest.some(q => q.r === r && q.c === c)) casa.classList.add("dest");
+    if(ultimo.some(q => q.r === r && q.c === c)) casa.classList.add("ult");
+    const p = T[r][c];
+    if(p){
+      const d = document.createElement("div");
+      d.className = "peca " + p.cor + (p.dama ? " dama" : "");
+      casa.appendChild(d);
+    }
+    casa.addEventListener("click", () => clicar(r,c));
+    el.appendChild(casa);
+  }
+  if(!ativo) return;
+  const nome = vez === "vermelha" ? "Vermelho" + (contraBot ? " (Você)" : "") : "Preto" + (contraBot ? " (Bot)" : "");
+  const obrig = !(contraBot && vez === "preta") && todosMovimentos(T, vez).some(m => m.caps.length);
+  statusEl.style.color = "#fff";
+  statusEl.innerHTML = `Vez: <span style="color:${vez==="vermelha"?"#ff6b6b":"#aaa"}">${nome}</span>` +
+    (pensando ? " — Pensando..." : "") + (obrig ? "<br><small>⚠ Captura obrigatória</small>" : "");
+}
+
+/* ---------- Robô ---------- */
+
+function avaliar(t){
+  let s = 0;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p = t[r][c]; if(!p) continue;
+    let v = p.dama ? 300 : 100;
+    if(!p.dama) v += (p.cor === "preta" ? r : 7-r) * 4;
+    if(c>=2 && c<=5) v += 3;
+    if(!p.dama && (p.cor === "preta" ? r===0 : r===7)) v += 6; // fileira de trás
+    s += p.cor === "preta" ? v : -v;
+  }
+  return s;
+}
+
+function minimax(t, cor, prof, alfa, beta){
+  const movs = todosMovimentos(t, cor);
+  if(!movs.length) return cor === "preta" ? -100000 - prof : 100000 + prof;
+  if(prof <= 0) return avaliar(t);
+  let melhor = cor === "preta" ? -Infinity : Infinity;
+  for(const m of movs){
+    const cp = copiar(t);
+    aplicar(cp, m);
+    const v = minimax(cp, adv(cor), prof-1, alfa, beta);
+    if(cor === "preta"){ melhor = Math.max(melhor, v); alfa = Math.max(alfa, melhor); }
+    else { melhor = Math.min(melhor, v); beta = Math.min(beta, melhor); }
+    if(beta <= alfa) break;
+  }
+  return melhor;
+}
+
+function escolherJogada(movs){
+  const aleatorio = a => a[Math.floor(Math.random()*a.length)];
+  if(dif === "facil") return aleatorio(movs);
+  const prof = PROF[dif];
+  let melhor = -Infinity, cands = [];
+  for(const m of movs){
+    const cp = copiar(T);
+    aplicar(cp, m);
+    const v = minimax(cp, "vermelha", prof-1, -Infinity, Infinity);
+    if(v > melhor){ melhor = v; cands = [m]; }
+    else if(v === melhor) cands.push(m);
+  }
+  return aleatorio(cands);
+}
+
+function agendarBot(){
+  const v = versao;
+  pensando = true;
+  render();
+  setTimeout(() => {
+    if(v !== versao || !ativo || vez !== "preta") return;
+    const movs = todosMovimentos(T, "preta");
+    if(!movs.length) return;
+    let m;
+    try { m = escolherJogada(movs); }
+    catch(e){ console.error(e); m = movs[Math.floor(Math.random()*movs.length)]; }
+    finalizar(m); // a sequência inteira de capturas é jogada de uma vez
+  }, 400);
+}
+
+/* ---------- Controles ---------- */
+
+btnModo.addEventListener("click", () => {
+  contraBot = !contraBot;
+  btnModo.textContent = contraBot ? "Jogar vs Bot: ON" : "Jogar vs Bot: OFF";
+  btnModo.classList.toggle("ativo", contraBot);
+  selDif.disabled = !contraBot;
+  iniciar();
+});
+document.getElementById("btn-reiniciar").addEventListener("click", iniciar);
+selDif.addEventListener("change", e => { dif = e.target.value; iniciar(); });
+
+iniciar();
+</script>
+</body>
+</html>

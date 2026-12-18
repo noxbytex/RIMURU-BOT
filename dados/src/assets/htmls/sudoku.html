@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sudoku</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#tab{display:grid;grid-template-columns:repeat(9,1fr);width:100%;max-width:380px;aspect-ratio:1;border:3px solid #ddd;background:#ddd;gap:1px;margin-bottom:10px}
+.s{background:#2a2a32;display:flex;align-items:center;justify-content:center;font-size:clamp(16px,5.4vw,24px);font-weight:bold;cursor:pointer;min-width:0;min-height:0}
+.s.fixa{background:#3a3a46;color:#fff}.s.usr{color:#7cc4ff}.s.erro{color:#ff6b6b;background:#4a2530}
+.s.lin{background:#34343f}.s.sel{background:#4a6fa5!important}.s.igual{background:#5a5a2a}
+.s.fixa.lin{background:#40404d}
+.s:nth-child(3n){border-right:2px solid #ddd}.s:nth-child(n+19):nth-child(-n+27),.s:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid #ddd}
+#pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;max-width:380px}
+#pad button{max-width:none;min-width:0;padding:12px 0;font-size:1.1rem}
+.placar{display:flex;gap:10px;margin-bottom:10px;width:100%;max-width:380px}
+.placar div{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--campo);font-weight:bold;font-size:.9rem}
+
+</style>
+</head>
+<body>
+<h1>Sudoku</h1>
+<div class="linha"><label for="dificuldade">Nível:</label><select id="dificuldade"><option value="facil">Fácil</option><option value="medio" selected>Médio</option><option value="dificil">Difícil</option></select><button id="btn-novo" style="flex:0 0 auto">Novo jogo</button></div>
+<div id="status"></div>
+<div class="placar"><div id="tempo">Tempo: 0:00</div><div id="dicas">Dicas: 3</div></div>
+<div id="tab"></div>
+<div id="pad"></div>
+<div class="controles" style="margin-top:10px"><button id="btn-dica">Dica</button><button id="btn-verif">Verificar</button></div>
+<div class="info">Preencha cada linha, coluna e quadrado 3x3 com os números de 1 a 9, sem repetir.</div>
+<script>
+
+let sol,puz,usr,sel=-1,fim=false,inicio=0,dicas=3,verifica=false,timer=null;
+const el=document.getElementById('tab');
+function embaralhar(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function pode(g,i,v){
+  const r=Math.floor(i/9),c=i%9;
+  for(let k=0;k<9;k++){if(g[r*9+k]===v||g[k*9+c]===v) return false}
+  const br=r-r%3,bc=c-c%3;
+  for(let a=0;a<3;a++)for(let b=0;b<3;b++) if(g[(br+a)*9+bc+b]===v) return false;
+  return true;
+}
+function preencher(g){
+  let melhor=-1,op=null;
+  for(let i=0;i<81;i++) if(!g[i]){const o=[];for(let v=1;v<=9;v++) if(pode(g,i,v)) o.push(v);
+    if(!o.length) return false; if(melhor<0||o.length<op.length){melhor=i;op=o;if(o.length===1)break}}
+  if(melhor<0) return true;
+  for(const v of embaralhar(op)){g[melhor]=v;if(preencher(g)) return true}
+  g[melhor]=0;return false;
+}
+function contar(g,lim){
+  let melhor=-1,op=null;
+  for(let i=0;i<81;i++) if(!g[i]){const o=[];for(let v=1;v<=9;v++) if(pode(g,i,v)) o.push(v);
+    if(!o.length) return 0; if(melhor<0||o.length<op.length){melhor=i;op=o;if(o.length===1)break}}
+  if(melhor<0) return 1;
+  let n=0;
+  for(const v of op){g[melhor]=v;n+=contar(g,lim);if(n>=lim){g[melhor]=0;return n}}
+  g[melhor]=0;return n;
+}
+function gerar(nivel){
+  const alvo=nivel==='facil'?38:nivel==='medio'?31:26;
+  const s=Array(81).fill(0);preencher(s);
+  const p=s.slice();
+  const ordem=embaralhar([...Array(81).keys()]);
+  let pistas=81;
+  for(const i of ordem){
+    if(pistas<=alvo) break;
+    const v=p[i];p[i]=0;
+    if(contar(p.slice(),2)!==1) p[i]=v; else pistas--;
+  }
+  return {s,p};
+}
+function novo(){
+  const g=gerar(document.getElementById('dificuldade').value);
+  sol=g.s;puz=g.p;usr=Array(81).fill(0);sel=-1;fim=false;inicio=0;dicas=3;verifica=false;
+  clearInterval(timer);timer=setInterval(tick,500);render();
+}
+function tick(){
+  if(!inicio||fim) return;
+  const s=Math.floor((Date.now()-inicio)/1000);
+  document.getElementById('tempo').textContent='Tempo: '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+function valor(i){return puz[i]||usr[i]}
+function conflito(i){
+  const v=valor(i);if(!v) return false;
+  const r=Math.floor(i/9),c=i%9;
+  for(let k=0;k<9;k++){const a=r*9+k,b=k*9+c;if(a!==i&&valor(a)===v) return true;if(b!==i&&valor(b)===v) return true}
+  const br=r-r%3,bc=c-c%3;
+  for(let a=0;a<3;a++)for(let b=0;b<3;b++){const j=(br+a)*9+bc+b;if(j!==i&&valor(j)===v) return true}
+  return false;
+}
+function completo(){for(let i=0;i<81;i++) if(valor(i)!==sol[i]) return false;return true}
+function colocar(v){
+  if(fim||sel<0||puz[sel]) return;
+  if(!inicio) inicio=Date.now();
+  usr[sel]=v;verifica=false;
+  if(completo()){fim=true;tick()}
+  render();
+}
+function render(){
+  el.innerHTML='';
+  const sv=sel>=0?valor(sel):0;
+  for(let i=0;i<81;i++){
+    const d=document.createElement('div');let cl='s';
+    if(puz[i]) cl+=' fixa';else if(usr[i]) cl+=' usr';
+    if(sel>=0){const r=Math.floor(i/9),c=i%9,sr=Math.floor(sel/9),sc=sel%9;
+      if(r===sr||c===sc||(Math.floor(r/3)===Math.floor(sr/3)&&Math.floor(c/3)===Math.floor(sc/3))) cl+=' lin';
+      if(sv&&valor(i)===sv) cl+=' igual';}
+    if(i===sel) cl+=' sel';
+    if(valor(i)&&(conflito(i)||(verifica&&!puz[i]&&usr[i]!==sol[i]))) cl+=' erro';
+    d.className=cl;d.textContent=valor(i)||'';d.onclick=()=>{sel=i;render()};el.appendChild(d);
+  }
+  document.getElementById('dicas').textContent='Dicas: '+dicas;
+  document.getElementById('status').textContent=fim?'Parabéns, sudoku resolvido!':'Toque numa casa e escolha um número';
+  document.getElementById('btn-dica').disabled=dicas<=0||fim;
+}
+const pad=document.getElementById('pad');
+for(let v=1;v<=9;v++){const b=document.createElement('button');b.textContent=v;b.onclick=()=>colocar(v);pad.appendChild(b)}
+const ap=document.createElement('button');ap.textContent='Apagar';ap.onclick=()=>colocar(0);pad.appendChild(ap);
+document.getElementById('btn-novo').onclick=novo;
+document.getElementById('btn-verif').onclick=()=>{verifica=true;render()};
+document.getElementById('btn-dica').onclick=()=>{
+  if(dicas<=0||fim) return;
+  let i=sel>=0&&!puz[sel]&&usr[sel]!==sol[sel]?sel:-1;
+  if(i<0){const v=[];for(let k=0;k<81;k++) if(!puz[k]&&usr[k]!==sol[k]) v.push(k);if(!v.length) return;i=v[Math.floor(Math.random()*v.length)]}
+  sel=i;if(!inicio) inicio=Date.now();usr[i]=sol[i];dicas--;
+  if(completo()){fim=true;tick()}
+  render();
+};
+document.getElementById('dificuldade').onchange=novo;
+novo();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ligue 4</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#tab{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:100%;max-width:380px;background:#1d4ed8;padding:8px;border-radius:12px;box-shadow:0 5px 15px #0008}
+.col{display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.cel{aspect-ratio:1;border-radius:50%;background:#12122a;box-shadow:inset 0 3px 6px #000a;position:relative;overflow:hidden}
+.cel i{position:absolute;inset:0;border-radius:50%;display:block}
+.p1 i{background:radial-gradient(circle at 35% 30%,#ff8a8a,#e11d1d 60%,#9b1212)}
+.p2 i{background:radial-gradient(circle at 35% 30%,#fff3a0,#facc15 60%,#b8890a)}
+.cel.novo i{animation:cai .35s cubic-bezier(.5,0,1,.6)}
+.cel.win{box-shadow:0 0 0 3px #fff,0 0 12px #fff}
+@keyframes cai{from{transform:translateY(calc(var(--l)*-110%))}to{transform:none}}
+.col:hover .cel{filter:brightness(1.15)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:4px}
+
+</style>
+</head>
+<body>
+<h1>Ligue 4</h1>
+<div class="controles"><button id="btn-modo" class="ativo">Jogar vs Bot: ON</button><button id="btn-ordem">Você começa</button></div>
+<div class="controles"><button id="btn-reiniciar">Reiniciar</button></div>
+<div class="linha" id="dif"><label for="dificuldade">Dificuldade do robô:</label><select id="dificuldade"><option value="facil">Fácil</option><option value="medio" selected>Médio</option><option value="dificil">Difícil</option></select></div>
+<div id="status"></div><div id="tab"></div>
+<div class="info">Escolha uma coluna para soltar a peça. Junte 4 em linha, na horizontal, vertical ou diagonal.</div>
+<script>
+
+const COLS=7,ROWS=6;
+let G,vez,fim,contraBot=true,dif='medio',humano=1,versao=0,ultimo=null,venc=null,pensando=false;
+const nome=p=>p===1?'Vermelho':'Amarelo';
+const novoTab=()=>Array.from({length:ROWS},()=>Array(COLS).fill(0));
+function colunasLivres(g){const r=[];for(const c of [3,2,4,1,5,0,6]) if(!g[0][c]) r.push(c);return r}
+function soltar(g,c,p){for(let r=ROWS-1;r>=0;r--) if(!g[r][c]){g[r][c]=p;return r}return -1}
+function desfazerSoltar(g,c){for(let r=0;r<ROWS;r++) if(g[r][c]){g[r][c]=0;return}}
+function vencedor(g){
+  const D=[[0,1],[1,0],[1,1],[1,-1]];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const p=g[r][c];if(!p)continue;
+    for(const [dr,dc] of D){const cel=[[r,c]];let ok=true;
+      for(let k=1;k<4;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=ROWS||cc<0||cc>=COLS||g[rr][cc]!==p){ok=false;break}cel.push([rr,cc])}
+      if(ok) return {p,cel}}}
+  return null;
+}
+function janelas(g,p){
+  let s=0;const o=p===1?2:1;
+  const D=[[0,1],[1,0],[1,1],[1,-1]];
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)for(const [dr,dc] of D){
+    let a=0,b=0,v=0,ok=true;
+    for(let k=0;k<4;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=ROWS||cc<0||cc>=COLS){ok=false;break}
+      const x=g[rr][cc];if(x===p)a++;else if(x===o)b++;else v++}
+    if(!ok)continue;
+    if(a===4)s+=100000;else if(a===3&&v===1)s+=60;else if(a===2&&v===2)s+=10;
+    if(b===3&&v===1)s-=80;else if(b===2&&v===2)s-=6;
+  }
+  for(let r=0;r<ROWS;r++) if(g[r][3]===p) s+=4;
+  return s;
+}
+function minimax(g,d,al,be,max,p){
+  const w=vencedor(g);
+  if(w) return w.p===p?100000+d:-100000-d;
+  const livres=colunasLivres(g);
+  if(!livres.length) return 0;
+  if(d===0) return janelas(g,p);
+  const o=p===1?2:1;
+  if(max){let m=-Infinity;for(const c of livres){soltar(g,c,p);m=Math.max(m,minimax(g,d-1,al,be,false,p));desfazerSoltar(g,c);al=Math.max(al,m);if(al>=be)break}return m}
+  let m=Infinity;for(const c of livres){soltar(g,c,o);m=Math.min(m,minimax(g,d-1,al,be,true,p));desfazerSoltar(g,c);be=Math.min(be,m);if(al>=be)break}return m;
+}
+function escolher(g,p,nivel){
+  const livres=colunasLivres(g);
+  const prof=nivel==='facil'?1:nivel==='medio'?4:6;
+  if(nivel==='facil'&&Math.random()<0.3) return livres[Math.floor(Math.random()*livres.length)];
+  let melhor=[],bs=-Infinity;
+  for(const c of livres){
+    soltar(g,c,p);
+    const s=minimax(g,prof-1,-Infinity,Infinity,false,p);
+    desfazerSoltar(g,c);
+    if(s>bs){bs=s;melhor=[c]}else if(s===bs)melhor.push(c);
+  }
+  return melhor[Math.floor(Math.random()*melhor.length)];
+}
+const el=document.getElementById('tab'),st=document.getElementById('status');
+function novo(){
+  versao++;G=novoTab();vez=1;fim=false;ultimo=null;venc=null;pensando=false;render();
+  if(contraBot&&vez!==humano) bot();
+}
+function jogar(c){
+  if(fim||pensando) return;
+  if(contraBot&&vez!==humano) return;
+  colocar(c);
+}
+function colocar(c){
+  const r=soltar(G,c,vez); if(r<0) return;
+  ultimo=[r,c];
+  const w=vencedor(G);
+  if(w){fim=true;venc=w}
+  else if(!colunasLivres(G).length){fim=true}
+  else vez=vez===1?2:1;
+  render(true);
+  if(!fim&&contraBot&&vez!==humano) bot();
+}
+function bot(){
+  pensando=true;render();const v=++versao;
+  setTimeout(()=>{if(v!==versao)return;const c=escolher(G,vez,dif);pensando=false;colocar(c)},300);
+}
+function render(anim){
+  el.innerHTML='';
+  for(let c=0;c<COLS;c++){
+    const col=document.createElement('div');col.className='col';
+    for(let r=0;r<ROWS;r++){
+      const d=document.createElement('div');d.className='cel'+(G[r][c]?' p'+G[r][c]:'');
+      if(G[r][c]) d.innerHTML='<i></i>';
+      if(venc&&venc.cel.some(x=>x[0]===r&&x[1]===c)) d.classList.add('win');
+      if(anim&&ultimo&&ultimo[0]===r&&ultimo[1]===c){d.classList.add('novo');d.style.setProperty('--l',r+1)}
+      col.appendChild(d);
+    }
+    col.onclick=()=>jogar(c);
+    el.appendChild(col);
+  }
+  let t;
+  if(fim) t=venc?('<span class="dot" style="background:'+(venc.p===1?'#e11d1d':'#facc15')+'"></span>'+nome(venc.p)+' venceu!'):'Empate!';
+  else if(pensando) t='Robô pensando...';
+  else t='Vez do <span class="dot" style="background:'+(vez===1?'#e11d1d':'#facc15')+'"></span>'+nome(vez)+(contraBot?(vez===humano?' (você)':' (robô)'):'');
+  st.innerHTML=t;
+  document.getElementById('btn-modo').textContent='Jogar vs Bot: '+(contraBot?'ON':'OFF');
+  document.getElementById('btn-modo').classList.toggle('ativo',contraBot);
+  document.getElementById('btn-ordem').textContent=humano===1?'Você começa':'Robô começa';
+  document.getElementById('btn-ordem').disabled=!contraBot;
+  document.getElementById('dif').style.display=contraBot?'flex':'none';
+}
+document.getElementById('btn-modo').onclick=()=>{contraBot=!contraBot;novo()};
+document.getElementById('btn-ordem').onclick=()=>{humano=humano===1?2:1;novo()};
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('dificuldade').onchange=e=>{dif=e.target.value};
+novo();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vinte e Um</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#mesa{width:100%;max-width:380px;background:radial-gradient(ellipse at center,#1c7a3f,#0d4a25);border-radius:16px;padding:14px;box-shadow:inset 0 0 25px #0008,0 5px 15px #0008;min-height:340px}
+.mao{display:flex;flex-wrap:wrap;gap:6px;min-height:92px;margin:6px 0}
+.carta{width:56px;height:80px;background:#fafafa;border-radius:7px;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:bold;font-size:1.25rem;box-shadow:0 2px 5px #0007;position:relative;animation:entra .25s}
+.carta.verm{color:#c62828}
+.carta small{font-size:1.3rem;line-height:1}
+.carta.oculta{background:repeating-linear-gradient(45deg,#7a1f1f,#7a1f1f 6px,#9b2c2c 6px,#9b2c2c 12px);color:transparent;border:3px solid #fafafa}
+@keyframes entra{from{transform:translateY(-20px);opacity:0}to{transform:none;opacity:1}}
+.rot{font-size:.9rem;opacity:.9;display:flex;justify-content:space-between}
+#apostas{display:flex;gap:8px;margin-top:10px;width:100%;max-width:380px;flex-wrap:wrap;justify-content:center}
+#apostas button{max-width:none;min-width:60px;flex:1}
+.banca{width:100%;max-width:380px;display:flex;gap:10px;margin-bottom:10px}
+.banca div{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--campo);font-weight:bold}
+
+</style>
+</head>
+<body>
+<h1>Vinte e Um</h1>
+<div class="banca"><div id="fichas">Fichas: 1000</div><div id="aposta">Aposta: 0</div></div>
+<div id="mesa"><div class="rot"><span>Banca</span><span id="pb"></span></div><div class="mao" id="mb"></div>
+<div class="rot"><span>Você</span><span id="pj"></span></div><div class="mao" id="mj"></div><div id="status" style="margin:6px 0 0;min-height:24px"></div></div>
+<div id="apostas"></div>
+<div class="controles" style="margin-top:10px" id="acoes"><button id="b-pedir">Pedir</button><button id="b-parar">Parar</button><button id="b-dobrar">Dobrar</button></div>
+<div class="controles"><button id="b-reset">Reiniciar fichas</button></div>
+<div class="info">Chegue o mais perto de 21 sem estourar. A banca para em 17. Blackjack paga 3 para 2.</div>
+<script>
+
+const NAIPES=['\u2660\uFE0E','\u2665\uFE0E','\u2666\uFE0E','\u2663\uFE0E'];
+const FACES=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+let baralho=[],mj,mb,fichas=1000,aposta=0,fase='aposta',msg='';
+function novoBaralho(){baralho=[];for(let d=0;d<4;d++)for(let n=0;n<4;n++)for(let f=0;f<13;f++) baralho.push({f,n});for(let i=baralho.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[baralho[i],baralho[j]]=[baralho[j],baralho[i]]}}
+function puxar(){if(baralho.length<20) novoBaralho();return baralho.pop()}
+function valorCarta(c){return c.f===0?11:Math.min(10,c.f+1)}
+function valorMao(m){let t=0,a=0;for(const c of m){t+=valorCarta(c);if(c.f===0)a++}while(t>21&&a>0){t-=10;a--}return t}
+const ehBJ=m=>m.length===2&&valorMao(m)===21;
+function cartaEl(c,oculta){const d=document.createElement('div');if(oculta){d.className='carta oculta';d.textContent='?';return d}
+  d.className='carta'+((c.n===1||c.n===2)?' verm':'');d.innerHTML=FACES[c.f]+'<small>'+NAIPES[c.n]+'</small>';return d}
+function novaRodada(){mj=[];mb=[];aposta=0;fase='aposta';msg='Faça sua aposta';render()}
+function apostar(v){if(fase!=='aposta'||aposta+v>fichas) return;aposta+=v;render()}
+function distribuir(){
+  if(fase!=='aposta'||aposta<=0) return;
+  mj=[puxar(),puxar()];mb=[puxar(),puxar()];fase='jogo';msg='';
+  if(ehBJ(mj)||ehBJ(mb)){encerrar();return}
+  render();
+}
+function pedir(){if(fase!=='jogo')return;mj.push(puxar());if(valorMao(mj)>=21){if(valorMao(mj)>21){fase='fim';resolver()}else parar();return}render()}
+function dobrar(){if(fase!=='jogo'||mj.length!==2||aposta*2>fichas)return;aposta*=2;mj.push(puxar());if(valorMao(mj)>21){fase='fim';resolver()}else parar()}
+function parar(){if(fase!=='jogo')return;fase='banca';while(valorMao(mb)<17) mb.push(puxar());resolver()}
+function encerrar(){fase='banca';resolver()}
+function resolver(){
+  const vj=valorMao(mj),vb=valorMao(mb);let res;
+  if(ehBJ(mj)&&ehBJ(mb)){res=0;msg='Dois blackjacks: empate'}
+  else if(ehBJ(mj)){res=Math.round(aposta*1.5);msg='Blackjack! Você ganhou '+res+' fichas'}
+  else if(ehBJ(mb)){res=-aposta;msg='A banca fez blackjack'}
+  else if(vj>21){res=-aposta;msg='Você estourou com '+vj}
+  else if(vb>21){res=aposta;msg='A banca estourou. Você ganhou '+aposta}
+  else if(vj>vb){res=aposta;msg='Você venceu: '+vj+' x '+vb}
+  else if(vj<vb){res=-aposta;msg='A banca venceu: '+vb+' x '+vj}
+  else {res=0;msg='Empate em '+vj}
+  fichas+=res;fase='fim';
+  if(fichas<=0){msg+=' - Fim das fichas. Toque em Reiniciar fichas'}
+  render();
+}
+function render(){
+  const eb=document.getElementById('mb'),ej=document.getElementById('mj');eb.innerHTML='';ej.innerHTML='';
+  mb.forEach((c,i)=>eb.appendChild(cartaEl(c,fase==='jogo'&&i===1)));mj.forEach(c=>ej.appendChild(cartaEl(c,false)));
+  document.getElementById('pb').textContent=mb.length?(fase==='jogo'?'?':valorMao(mb)):'';
+  document.getElementById('pj').textContent=mj.length?valorMao(mj):'';
+  document.getElementById('status').textContent=msg;
+  document.getElementById('fichas').textContent='Fichas: '+fichas;
+  document.getElementById('aposta').textContent='Aposta: '+aposta;
+  const ap=document.getElementById('apostas');ap.innerHTML='';
+  if(fase==='aposta'){
+    for(const v of [10,50,100,250]){const b=document.createElement('button');b.textContent='+'+v;b.disabled=aposta+v>fichas;b.onclick=()=>apostar(v);ap.appendChild(b)}
+    const l=document.createElement('button');l.textContent='Limpar';l.onclick=()=>{aposta=0;render()};ap.appendChild(l);
+    const d=document.createElement('button');d.textContent='Distribuir';d.className='ativo';d.disabled=aposta<=0;d.onclick=distribuir;ap.appendChild(d);
+  } else if(fase==='fim'){
+    const n=document.createElement('button');n.textContent='Nova rodada';n.className='ativo';n.disabled=fichas<=0;n.onclick=novaRodada;ap.appendChild(n);
+  }
+  const jogo=fase==='jogo';
+  document.getElementById('acoes').style.display=jogo?'flex':'none';
+  document.getElementById('b-dobrar').disabled=!jogo||mj.length!==2||aposta*2>fichas;
+}
+document.getElementById('b-pedir').onclick=pedir;document.getElementById('b-parar').onclick=parar;document.getElementById('b-dobrar').onclick=dobrar;
+document.getElementById('b-reset').onclick=()=>{fichas=1000;novaRodada()};
+novoBaralho();novaRodada();
+
+</script>
+</body>
+</html>

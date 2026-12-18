@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Invasores</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+canvas{background:#05050c;border:3px solid #4a3b32;border-radius:8px;display:block;width:100%;max-width:340px;touch-action:none}
+#ctl{display:grid;grid-template-columns:1fr 1fr 2fr;gap:8px;margin-top:10px;width:100%;max-width:340px}
+#ctl button{max-width:none;min-width:0;padding:18px 0;font-size:1.1rem;touch-action:none}
+#b-tiro{background:#b71c1c}
+
+</style>
+</head>
+<body>
+<h1>Invasores</h1>
+<div class="controles"><button id="btn-reiniciar">Reiniciar</button></div>
+<div id="status"></div>
+<canvas id="c" width="340" height="440"></canvas>
+<div id="ctl"><button id="b-esq">&#9664;</button><button id="b-dir">&#9654;</button><button id="b-tiro">ATIRAR</button></div>
+<div class="info">Mova a nave e segure ATIRAR. Também dá para arrastar na tela. Destrua todos os invasores antes que cheguem embaixo.</div>
+<script>
+
+const W=340,H=440;
+const cv=document.getElementById('c'),cx=cv.getContext('2d');
+const SPR=[
+ ['00100000100','00010001000','00111111100','01101110110','11111111111','10111111101','10100000101','00011011000'],
+ ['00100000100','10010001001','10111111101','11101110111','11111111111','01111111110','00100000100','01000000010'],
+ ['00001110000','01111111110','11111111111','11100100111','11111111111','00011011000','00110110110','11000000011']];
+let nave,tiros,tirosI,inv,dir,vel,pts,vidas,onda,estado,tecla,atira,cd,ultimo,pecas,estrelas=[],tIni,parts;
+for(let i=0;i<40;i++) estrelas.push([Math.random()*W,Math.random()*H,Math.random()*1.5+0.5]);
+function novaOnda(){
+  inv=[];for(let r=0;r<5;r++)for(let c=0;c<8;c++) inv.push({x:30+c*34,y:50+r*28,t:r<1?2:r<3?1:0,vivo:true});
+  dir=1;vel=0.35+onda*0.08;tirosI=[];tiros=[];
+}
+function novo(){nave={x:W/2};pts=0;vidas=3;onda=1;estado='jogo';tecla=0;atira=false;cd=0;parts=[];ultimo=performance.now();novaOnda();status()}
+function status(){document.getElementById('status').textContent=estado==='fim'?'Fim de jogo - '+pts+' pontos. Toque em Reiniciar':'Pontos: '+pts+'   Vidas: '+vidas+'   Onda: '+onda}
+function explodir(x,y,cor){for(let i=0;i<10;i++) parts.push({x,y,vx:(Math.random()-.5)*4,vy:(Math.random()-.5)*4,l:20,cor})}
+function passo(dt){
+  if(estado!=='jogo') return;
+  nave.x=Math.max(16,Math.min(W-16,nave.x+tecla*4.5*dt));
+  cd-=dt;if(atira&&cd<=0){tiros.push({x:nave.x,y:H-44});cd=14}
+  tiros.forEach(t=>t.y-=7*dt);tiros=tiros.filter(t=>t.y>-10);
+  // invasores
+  const vivos=inv.filter(i=>i.vivo);
+  if(!vivos.length){onda++;novaOnda();status();return}
+  const fator=1+(40-vivos.length)*0.06;
+  let borda=false;vivos.forEach(i=>{i.x+=dir*vel*fator*dt;if(i.x<12||i.x>W-12-22) borda=true});
+  if(borda){dir*=-1;vivos.forEach(i=>{i.y+=12;i.x+=dir*vel*fator*dt*2})}
+  if(Math.random()<(0.01+onda*0.003)*dt){const a=vivos[Math.floor(Math.random()*vivos.length)];tirosI.push({x:a.x+11,y:a.y+16})}
+  tirosI.forEach(t=>t.y+=3.2*dt);tirosI=tirosI.filter(t=>t.y<H+10);
+  // colisoes
+  tiros.forEach(t=>{for(const i of vivos){if(i.vivo&&t.x>i.x-2&&t.x<i.x+24&&t.y>i.y&&t.y<i.y+16){i.vivo=false;t.y=-99;pts+=(i.t===2?30:i.t===1?20:10);explodir(i.x+11,i.y+8,'#7cff9a');status();break}}});
+  for(const t of tirosI){if(t.y>H-40&&t.y<H-14&&Math.abs(t.x-nave.x)<16){t.y=H+99;vidas--;explodir(nave.x,H-28,'#ff6b6b');status();if(vidas<=0){estado='fim';status()}}}
+  if(vivos.some(i=>i.vivo&&i.y+16>=H-44)){estado='fim';status()}
+  parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.l--});parts=parts.filter(p=>p.l>0);
+}
+function sprite(i,x,y,cor){const s=SPR[i.t],t=2;cx.fillStyle=cor;for(let r=0;r<s.length;r++)for(let c=0;c<s[r].length;c++) if(s[r][c]==='1') cx.fillRect(x+c*t,y+r*t,t,t)}
+function desenhar(){
+  cx.clearRect(0,0,W,H);
+  cx.fillStyle='#fff';estrelas.forEach(s=>{cx.globalAlpha=0.4+s[2]*0.2;cx.fillRect(s[0],s[1],s[2],s[2])});cx.globalAlpha=1;
+  inv.forEach(i=>{if(i.vivo) sprite(i,i.x,i.y,i.t===2?'#ff7ad9':i.t===1?'#7cc4ff':'#7cff9a')});
+  cx.fillStyle='#ffb340';tiros.forEach(t=>cx.fillRect(t.x-1.5,t.y,3,10));
+  cx.fillStyle='#ff6b6b';tirosI.forEach(t=>cx.fillRect(t.x-1.5,t.y,3,10));
+  // nave
+  cx.fillStyle='#ffd54a';cx.beginPath();cx.moveTo(nave.x,H-44);cx.lineTo(nave.x+16,H-18);cx.lineTo(nave.x+8,H-22);cx.lineTo(nave.x-8,H-22);cx.lineTo(nave.x-16,H-18);cx.closePath();cx.fill();
+  cx.fillStyle='#ff6b6b';cx.fillRect(nave.x-3,H-22,6,6);
+  parts.forEach(p=>{cx.globalAlpha=p.l/20;cx.fillStyle=p.cor;cx.fillRect(p.x,p.y,3,3)});cx.globalAlpha=1;
+  cx.fillStyle='#ffffff20';cx.fillRect(0,H-14,W,1);
+  if(estado==='fim'){cx.fillStyle='#000a';cx.fillRect(0,0,W,H);cx.fillStyle='#fff';cx.textAlign='center';cx.font='bold 30px Arial';cx.fillText('Fim de jogo',W/2,H/2-10);cx.font='18px Arial';cx.fillText(pts+' pontos',W/2,H/2+20)}
+}
+function laco(t){const dt=Math.min(3,(t-ultimo)/16.67);ultimo=t;passo(dt);desenhar();requestAnimationFrame(laco)}
+function seg(id,fn,fim2){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();fn()});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,fim2))}
+seg('b-esq',()=>tecla=-1,()=>{if(tecla===-1)tecla=0});seg('b-dir',()=>tecla=1,()=>{if(tecla===1)tecla=0});seg('b-tiro',()=>atira=true,()=>atira=false);
+function posX(e){const r=cv.getBoundingClientRect();return (e.clientX-r.left)/r.width*W}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();nave.x=Math.max(16,Math.min(W-16,posX(e)));atira=true});
+cv.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch') nave.x=Math.max(16,Math.min(W-16,posX(e)))});
+['pointerup','pointercancel'].forEach(ev=>cv.addEventListener(ev,()=>atira=false));
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')tecla=-1;else if(e.key==='ArrowRight')tecla=1;else if(e.key===' '){e.preventDefault();atira=true}});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight')tecla=0;if(e.key===' ')atira=false});
+document.getElementById('btn-reiniciar').onclick=novo;
+novo();requestAnimationFrame(laco);
+
+</script>
+</body>
+</html>

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pt-BR">
+   <head>
+      <meta charset="UTF-8" />
+      <meta
+         name="viewport"
+         content="width=device-width, initial-scale=1.0, user-scalable=no"
+      />
+      <title>Campo Minado</title>
+      <style>
+         * {
+            box-sizing: border-box;
+         }
+         body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 15px 10px;
+            touch-action: manipulation;
+            min-height: 100vh;
+         }
+         .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            width: 100%;
+            max-width: 360px;
+            justify-content: center;
+         }
+         button {
+            padding: 10px 15px;
+            border: none;
+            background-color: #007bff;
+            color: white;
+            border-radius: 5px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            flex: 1; /* Faz os botões dividirem o espaço igualmente */
+            max-width: 160px;
+         }
+         #btn-mode {
+            background-color: #28a745;
+         }
+         #btn-mode.flagging {
+            background-color: #dc3545;
+         }
+         #status {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 15px;
+            height: 24px;
+            text-align: center;
+         }
+         #board {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr); /* Colunas flexíveis */
+            gap: 2px;
+            background-color: #444;
+            padding: 3px;
+            border-radius: 4px;
+            width: 100%;
+            max-width: 360px; /* Limite máximo para não estourar a tela */
+            margin: 0 auto;
+         }
+         .cell {
+            width: 100%;
+            aspect-ratio: 1 / 1; /* Mantém a célula quadrada */
+            background-color: #666;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 900;
+            /* Fonte responsiva: mínima de 0.8rem, ideal 4vw, máxima 1.2rem */
+            font-size: clamp(0.8rem, 4vw, 1.2rem); 
+            cursor: pointer;
+            user-select: none;
+            border-radius: 2px;
+         }
+         .cell.revealed {
+            background-color: #ddd;
+            cursor: default;
+         }
+         .cell.mine {
+            background-color: #ff3333;
+         }
+         .cell.flag {
+            color: #ff3333;
+         }
+      </style>
+   </head>
+   <body>
+      <div class="controls">
+         <button id="btn-mode" onclick="toggleMode()">⛏️ Cavar</button>
+         <button onclick="initGame()">🔄 Reiniciar</button>
+      </div>
+
+      <div id="status">Minas: 10</div>
+      <div id="board"></div>
+
+      <script>
+         const ROWS = 9;
+         const COLS = 9;
+         const MINES_COUNT = 10;
+
+         let board = [];
+         let mines = [];
+         let gameOver = false;
+         let isFlagMode = false;
+         let revealedCount = 0;
+
+         function toggleMode() {
+            isFlagMode = !isFlagMode;
+            const btn = document.getElementById("btn-mode");
+            if (isFlagMode) {
+               btn.innerText = "🚩 Marcar";
+               btn.classList.add("flagging");
+            } else {
+               btn.innerText = "⛏️ Cavar";
+               btn.classList.remove("flagging");
+            }
+         }
+
+         function initGame() {
+            board = [];
+            mines = [];
+            gameOver = false;
+            revealedCount = 0;
+            document.getElementById("status").innerText =
+               `Minas: ${MINES_COUNT}`;
+            document.getElementById("status").style.color = "#ffffff";
+
+            const boardEl = document.getElementById("board");
+            boardEl.innerHTML = "";
+
+            // Criação da matriz virtual e do DOM
+            for (let r = 0; r < ROWS; r++) {
+               board[r] = [];
+               for (let c = 0; c < COLS; c++) {
+                  board[r][c] = {
+                     isMine: false,
+                     isRevealed: false,
+                     isFlagged: false,
+                     neighborMines: 0,
+                  };
+
+                  const cellEl = document.createElement("div");
+                  cellEl.className = "cell";
+                  cellEl.id = `cell-${r}-${c}`;
+                  cellEl.onclick = () => handleCellClick(r, c);
+                  boardEl.appendChild(cellEl);
+               }
+            }
+
+            placeMines();
+            calculateNeighbors();
+         }
+
+         function placeMines() {
+            let placed = 0;
+            while (placed < MINES_COUNT) {
+               let r = Math.floor(Math.random() * ROWS);
+               let c = Math.floor(Math.random() * COLS);
+               if (!board[r][c].isMine) {
+                  board[r][c].isMine = true;
+                  mines.push({ r, c });
+                  placed++;
+               }
+            }
+         }
+
+         function calculateNeighbors() {
+            for (let r = 0; r < ROWS; r++) {
+               for (let c = 0; c < COLS; c++) {
+                  if (board[r][c].isMine) continue;
+
+                  let count = 0;
+                  for (let dr = -1; dr <= 1; dr++) {
+                     for (let dc = -1; dc <= 1; dc++) {
+                        let nr = r + dr;
+                        let nc = c + dc;
+                        if (
+                           nr >= 0 &&
+                           nr < ROWS &&
+                           nc >= 0 &&
+                           nc < COLS &&
+                           board[nr][nc].isMine
+                        ) {
+                           count++;
+                        }
+                     }
+                  }
+                  board[r][c].neighborMines = count;
+               }
+            }
+         }
+
+         function handleCellClick(r, c) {
+            if (gameOver || board[r][c].isRevealed) return;
+
+            const cellData = board[r][c];
+            const cellEl = document.getElementById(`cell-${r}-${c}`);
+
+            if (isFlagMode) {
+               cellData.isFlagged = !cellData.isFlagged;
+               cellEl.innerText = cellData.isFlagged ? "🚩" : "";
+               return;
+            }
+
+            // Previne cavar célula marcada
+            if (cellData.isFlagged) return;
+
+            if (cellData.isMine) {
+               triggerGameOver(false);
+               return;
+            }
+
+            reveal(r, c);
+            checkWinCondition();
+         }
+
+         function reveal(r, c) {
+            // Checagem de limites e estado
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+            let cellData = board[r][c];
+            if (cellData.isRevealed || cellData.isFlagged) return;
+
+            cellData.isRevealed = true;
+            revealedCount++;
+
+            const cellEl = document.getElementById(`cell-${r}-${c}`);
+            cellEl.classList.add("revealed");
+
+            if (cellData.neighborMines > 0) {
+               cellEl.innerText = cellData.neighborMines;
+               const colors = [
+                  "",
+                  "blue",
+                  "green",
+                  "red",
+                  "purple",
+                  "maroon",
+                  "turquoise",
+                  "black",
+                  "gray",
+               ];
+               cellEl.style.color = colors[cellData.neighborMines];
+            } else {
+               // Algoritmo de flood-fill (recursivo) para áreas vazias
+               for (let dr = -1; dr <= 1; dr++) {
+                  for (let dc = -1; dc <= 1; dc++) {
+                     reveal(r + dr, c + dc);
+                  }
+               }
+            }
+         }
+
+         function triggerGameOver(win) {
+            gameOver = true;
+            const statusEl = document.getElementById("status");
+
+            if (win) {
+               statusEl.innerText = "🏆 VOCÊ VENCEU!";
+               statusEl.style.color = "#00ff00";
+               // Marca as minas restantes
+               mines.forEach((m) => {
+                  const el = document.getElementById(`cell-${m.r}-${m.c}`);
+                  if (!board[m.r][m.c].isFlagged) {
+                     el.innerText = "🚩";
+                  }
+               });
+            } else {
+               statusEl.innerText = "💥 BOOM! Você explodiu.";
+               statusEl.style.color = "#ff3333";
+               // Revela todas as minas
+               mines.forEach((m) => {
+                  const el = document.getElementById(`cell-${m.r}-${m.c}`);
+                  el.innerText = "💣";
+                  el.classList.add("mine");
+                  el.classList.add("revealed");
+               });
+            }
+         }
+
+         function checkWinCondition() {
+            const safeCells = ROWS * COLS - MINES_COUNT;
+            if (revealedCount === safeCells) {
+               triggerGameOver(true);
+            }
+         }
+
+         // Inicializa o tabuleiro ao carregar a interface
+         initGame();
+      </script>
+   </body>
+</html>

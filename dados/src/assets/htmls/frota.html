@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Batalha Naval</title>
+<style>
+:root{--bg:#1e1e24;--fg:#fff;--btn:#4a3b32;--campo:#303038;--ok:#28a745;--acc:#ffb340}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{font-family:Arial,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:15px 10px;min-height:100vh;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+h1{margin-bottom:12px;font-size:1.5rem;text-align:center}
+.controles{display:flex;gap:10px;margin-bottom:10px;width:100%;justify-content:center;flex-wrap:wrap}
+button,select{padding:10px;font-size:.9rem;font-weight:bold;border:none;border-radius:6px;font-family:inherit}
+button{background:var(--btn);color:#fff;cursor:pointer;flex:1;max-width:170px;min-width:90px}
+button.ativo{background:var(--ok)}
+button:disabled{opacity:.45}
+select{background:var(--campo);color:#fff;border:1px solid #555}
+.linha{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;justify-content:center}
+#status{font-size:1rem;font-weight:bold;margin-bottom:10px;text-align:center;min-height:24px}
+.info{margin-top:12px;font-size:.8rem;color:#aaa;text-align:center;max-width:380px}
+#alvo,#meu{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;background:#0a2a4a;padding:4px;border-radius:8px;width:100%}
+#alvo{max-width:380px;aspect-ratio:1}
+#meu{max-width:200px;aspect-ratio:1;margin-top:8px}
+.a{background:#1565a8;position:relative;cursor:pointer;min-width:0;min-height:0;border-radius:2px}
+.a.navio{background:#7d8590}
+.a.erro::after{content:"";position:absolute;inset:34%;border-radius:50%;background:#e6f0fa}
+.a.acerto{background:#b3321f}
+.a.acerto::after{content:"";position:absolute;inset:25%;border-radius:50%;background:#ffb340;box-shadow:0 0 6px #ffb340}
+.a.afund{background:#5e1a10}
+.a.afund::after{content:"";position:absolute;inset:25%;background:#222;transform:rotate(45deg)}
+#meu .a{cursor:default}
+.leg{font-size:.8rem;color:#aaa;margin-top:6px;text-align:center}
+.tit{font-size:.9rem;font-weight:bold;margin:8px 0 4px;color:#ccc}
+
+</style>
+</head>
+<body>
+<h1>Batalha Naval</h1>
+<div class="controles"><button id="btn-embaralhar">Embaralhar frota</button><button id="btn-iniciar" class="ativo">Iniciar batalha</button></div>
+<div class="linha"><label for="dificuldade">Dificuldade do robô:</label><select id="dificuldade"><option value="facil">Fácil</option><option value="medio" selected>Médio</option><option value="dificil">Difícil</option></select><button id="btn-reiniciar" style="flex:0 0 auto">Reiniciar</button></div>
+<div id="status"></div>
+<div class="tit" id="t1">Mar do inimigo (toque para atirar)</div>
+<div id="alvo"></div>
+<div class="tit">Sua frota</div>
+<div id="meu"></div>
+<div class="leg" id="leg"></div>
+<div class="info">Afunde todos os 5 navios do robô antes que ele afunde os seus. Cada jogador atira uma vez por turno.</div>
+<script>
+
+const N=10;
+const NAVIOS=[['Porta-aviões',5],['Encouraçado',4],['Cruzador',3],['Submarino',3],['Destroyer',2]];
+let meu,inim,fase='posicao',vez='eu',dif='medio',fim=false,msg='',versao=0,tirosBot,alvoLista;
+function vazio(){return {navios:[],tiros:Array.from({length:N},()=>Array(N).fill(0)),grade:Array.from({length:N},()=>Array(N).fill(-1))}}
+// tiros: 0 nada, 1 agua, 2 acerto, 3 navio afundado
+function posicionar(f){
+  f.navios=[];f.grade=Array.from({length:N},()=>Array(N).fill(-1));
+  NAVIOS.forEach(([nome,tam],id)=>{
+    for(let tent=0;tent<1000;tent++){
+      const h=Math.random()<.5,r=Math.floor(Math.random()*(h?N:N-tam+1)),c=Math.floor(Math.random()*(h?N-tam+1:N));
+      const cel=[];let ok=true;
+      for(let k=0;k<tam;k++){const rr=h?r:r+k,cc=h?c+k:c;if(f.grade[rr][cc]>=0){ok=false;break}cel.push([rr,cc])}
+      if(!ok) continue;
+      cel.forEach(([rr,cc])=>f.grade[rr][cc]=id);
+      f.navios.push({nome,tam,cel,id,acertos:0});break;
+    }
+  });
+}
+function atirar(f,r,c){
+  if(f.tiros[r][c]) return null;
+  const id=f.grade[r][c];
+  if(id<0){f.tiros[r][c]=1;return {tipo:'agua'}}
+  const n=f.navios[id];n.acertos++;f.tiros[r][c]=2;
+  if(n.acertos===n.tam){n.cel.forEach(([rr,cc])=>f.tiros[rr][cc]=3);return {tipo:'afundou',nome:n.nome,tudo:f.navios.every(x=>x.acertos===x.tam)}}
+  return {tipo:'acerto'};
+}
+function restantes(f){return f.navios.filter(n=>n.acertos<n.tam).map(n=>n.tam)}
+// ---- IA do robô ----
+function escolherTiro(f,nivel){
+  const livres=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++) if(!f.tiros[r][c]) livres.push([r,c]);
+  const acertos=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++) if(f.tiros[r][c]===2) acertos.push([r,c]);
+  const rnd=a=>a[Math.floor(Math.random()*a.length)];
+  if(nivel==='facil') return rnd(livres);
+  if(nivel==='medio'){
+    if(acertos.length){
+      const viz=[];
+      for(const [r,c] of acertos) for(const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]){const rr=r+dr,cc=c+dc;if(rr>=0&&rr<N&&cc>=0&&cc<N&&!f.tiros[rr][cc]) viz.push([rr,cc])}
+      if(viz.length) return rnd(viz);
+    }
+    const par=livres.filter(([r,c])=>(r+c)%2===0);return rnd(par.length?par:livres);
+  }
+  // dificil: mapa de probabilidade
+  const rest=restantes(f);
+  const dens=Array.from({length:N},()=>Array(N).fill(0));
+  for(const tam of rest){
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++)for(const h of [true,false]){
+      if(h?c+tam>N:r+tam>N) continue;
+      let ok=true,ac=0;const cel=[];
+      for(let k=0;k<tam;k++){const rr=h?r:r+k,cc=h?c+k:c,t=f.tiros[rr][cc];if(t===1||t===3){ok=false;break}if(t===2)ac++;cel.push([rr,cc])}
+      if(!ok) continue;
+      const peso=1+ac*ac*25;
+      cel.forEach(([rr,cc])=>{if(!f.tiros[rr][cc]) dens[rr][cc]+=peso});
+    }
+  }
+  let mx=-1,bst=[];
+  for(const [r,c] of livres){const d=dens[r][c];if(d>mx){mx=d;bst=[[r,c]]}else if(d===mx) bst.push([r,c])}
+  return rnd(bst);
+}
+// ---- jogo ----
+const elA=document.getElementById('alvo'),elM=document.getElementById('meu'),st=document.getElementById('status');
+function novo(){
+  versao++;meu=vazio();inim=vazio();posicionar(meu);posicionar(inim);fase='posicao';vez='eu';fim=false;msg='Posicione sua frota e inicie a batalha';render();
+}
+function iniciar(){if(fase!=='posicao')return;fase='batalha';msg='Sua vez de atirar';render()}
+function clicar(r,c){
+  if(fase!=='batalha'||vez!=='eu'||fim) return;
+  const res=atirar(inim,r,c);if(!res) return;
+  msg=descreve('Você',res);
+  if(res.tudo){fim=true;fase='fim';msg='Vitória! Você afundou toda a frota inimiga.';render();return}
+  vez='bot';render();
+  const v=++versao;setTimeout(()=>botAtira(v),650);
+}
+function botAtira(v){
+  if(v!==versao||fim) return;
+  const [r,c]=escolherTiro(meu,dif);const res=atirar(meu,r,c);
+  msg+=' | '+descreve('Robô',res);
+  if(res.tudo){fim=true;fase='fim';msg='Derrota. O robô afundou toda a sua frota.';vez='eu';render();return}
+  vez='eu';render();
+}
+function descreve(q,res){return q+': '+(res.tipo==='agua'?'água':res.tipo==='acerto'?'acertou um navio!':'afundou o '+res.nome+'!')}
+function desenhar(el,f,mostrarNavios,clicavel){
+  el.innerHTML='';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const d=document.createElement('div');let cl='a';const t=f.tiros[r][c];
+    if(t===1) cl+=' erro';else if(t===2) cl+=' acerto';else if(t===3) cl+=' afund';
+    else if(mostrarNavios&&f.grade[r][c]>=0) cl+=' navio';
+    d.className=cl;if(clicavel) d.onclick=()=>clicar(r,c);el.appendChild(d);
+  }
+}
+function render(){
+  desenhar(elA,inim,false,true);desenhar(elM,meu,true,false);
+  st.textContent=msg+(fase==='batalha'&&vez==='bot'?' ...':'');
+  const ri=restantes(inim),rm=restantes(meu);
+  document.getElementById('leg').textContent='Navios inimigos restantes: '+ri.length+'   |   Seus navios: '+rm.length;
+  document.getElementById('btn-embaralhar').disabled=fase!=='posicao';
+  document.getElementById('btn-iniciar').disabled=fase!=='posicao';
+  document.getElementById('dificuldade').disabled=false;
+}
+document.getElementById('btn-embaralhar').onclick=()=>{if(fase==='posicao'){posicionar(meu);render()}};
+document.getElementById('btn-iniciar').onclick=iniciar;
+document.getElementById('btn-reiniciar').onclick=novo;
+document.getElementById('dificuldade').onchange=e=>{dif=e.target.value};
+novo();
+
+</script>
+</body>
+</html>
